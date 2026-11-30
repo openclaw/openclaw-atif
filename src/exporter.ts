@@ -2,12 +2,14 @@
 import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { trajectoryFileName } from "./atif/identity.js";
 import { mapFamilyToAtif } from "./atif/mapper.js";
 import { type AtifTrajectory, validateAtifTrajectory } from "./atif/schema.js";
 import { captureOpenClawFamily } from "./capture/family.js";
 import { loadCapturedFamilyFromGraph } from "./capture/graph.js";
 import { writeReplayGraph } from "./capture/replay.js";
 import { type LegacyMigrationReceipt, prepareLegacyMigrationCopy } from "./legacy/migrate-copy.js";
+import type { SessionFamilySnapshot } from "./models/family.js";
 import type { ExportReceipt } from "./models/receipt.js";
 import { normalizeFamily } from "./normalize/family.js";
 import { probeOpenClaw } from "./openclaw/capabilities.js";
@@ -15,6 +17,27 @@ import type { CommandOptions } from "./openclaw/process.js";
 import { buildReceipt } from "./receipt.js";
 import { stableStringify } from "./stable-json.js";
 import { type OutputContent, type WriteResult, writeAtomicDirectory } from "./writer.js";
+
+function relatedOutput(
+  family: SessionFamilySnapshot,
+  related: ReadonlyMap<string, AtifTrajectory>,
+): { trajectoryFiles: Map<string, string>; relatedFiles: Map<string, string> } {
+  const trajectoryFiles = new Map<string, string>();
+  const relatedFiles = new Map<string, string>();
+  for (const [sessionKey, trajectory] of related) {
+    const node = family.nodes.get(sessionKey);
+    if (!node) continue;
+    const fileName = trajectoryFileName({
+      sessionKey: node.key,
+      sessionId: node.sessionId,
+      leafId: node.leafId,
+      profile: family.profile,
+    });
+    trajectoryFiles.set(sessionKey, fileName);
+    relatedFiles.set(fileName, stableStringify(trajectory));
+  }
+  return { trajectoryFiles, relatedFiles };
+}
 
 function errorFromUnknown(value: unknown): Error {
   return value instanceof Error
@@ -71,6 +94,7 @@ async function commitExport(params: {
   trajectory: AtifTrajectory;
   receipt: ExportReceipt;
   mediaFiles: ReadonlyMap<string, Buffer>;
+  relatedFiles?: ReadonlyMap<string, string>;
   signal?: AbortSignal;
 }): Promise<ExportResult> {
   validateAtifTrajectory(params.trajectory);
@@ -79,6 +103,7 @@ async function commitExport(params: {
   const files = new Map<string, OutputContent>([
     ["trajectory.json", stableStringify(params.trajectory)],
     ["receipt.json", stableStringify(params.receipt)],
+    ...(params.relatedFiles ?? []),
     ...params.mediaFiles,
   ]);
   const writes = await writeAtomicDirectory(
@@ -145,6 +170,7 @@ export async function exportOpenClawFamily(options: ExportOptions): Promise<Expo
     });
     const family = normalizeFamily(captured);
     const mapped = await mapFamilyToAtif(family);
+    const related = relatedOutput(family, mapped.relatedTrajectories);
     const receipt = buildReceipt({
       family,
       trajectory: mapped.trajectory,
@@ -152,6 +178,7 @@ export async function exportOpenClawFamily(options: ExportOptions): Promise<Expo
       nodeMetrics: mapped.nodeMetrics,
       nodeUsage: mapped.nodeUsage,
       legacyMigration,
+      trajectoryFiles: related.trajectoryFiles,
     });
     if (options.keepSourceBundles) await writeReplayGraph(captured, stagingRoot);
     result = await commitExport({
@@ -161,6 +188,7 @@ export async function exportOpenClawFamily(options: ExportOptions): Promise<Expo
       trajectory: mapped.trajectory,
       receipt,
       mediaFiles: mapped.mediaFiles,
+      relatedFiles: related.relatedFiles,
       signal: options.command?.signal,
     });
     if (options.keepSourceBundles) result.sourceBundleRoot = stagingRoot;
@@ -205,12 +233,14 @@ export async function convertOpenClawBundles(options: {
   const captured = await loadCapturedFamilyFromGraph(options.graph, options.bundleRoot);
   const family = normalizeFamily(captured);
   const mapped = await mapFamilyToAtif(family);
+  const related = relatedOutput(family, mapped.relatedTrajectories);
   const receipt = buildReceipt({
     family,
     trajectory: mapped.trajectory,
     diagnostics: mapped.diagnostics,
     nodeMetrics: mapped.nodeMetrics,
     nodeUsage: mapped.nodeUsage,
+    trajectoryFiles: related.trajectoryFiles,
   });
   return commitExport({
     output: options.output,
@@ -219,6 +249,7 @@ export async function convertOpenClawBundles(options: {
     trajectory: mapped.trajectory,
     receipt,
     mediaFiles: mapped.mediaFiles,
+    relatedFiles: related.relatedFiles,
     signal: options.signal,
   });
 }

@@ -21,3 +21,12 @@ export function trajectoryId(params: {
   ].join("\u0000");
   return `openclaw-${createHash("sha256").update(input).digest("hex").slice(0, 32)}`;
 }
+
+export function trajectoryFileName(params: {
+  sessionKey: string;
+  sessionId: string;
+  leafId: string | null;
+  profile: string;
+}): string {
+  return `${trajectoryId(params)}.json`;
+}

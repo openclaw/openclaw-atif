@@ -9,7 +9,7 @@ import {
 } from "../src/exporter.js";
 import { childEvents, rootEvents, writeBundle } from "./helpers.js";
 
-async function fixture(listingOnly = false) {
+async function fixture(listingOnly = false, relationshipKind = "native-subagent") {
   const root = await mkdtemp(join(tmpdir(), "openclaw-atif-export-"));
   await writeBundle({
     root,
@@ -40,7 +40,7 @@ async function fixture(listingOnly = false) {
           sessionKey: "agent:main:subagent:child",
           bundleDir: "child",
           parentKey: "agent:main:main",
-          relationshipKind: "native-subagent",
+          relationshipKind,
           ...(listingOnly ? {} : { toolCallId: "call-1" }),
         },
       ],
@@ -100,6 +100,37 @@ describe("convertOpenClawBundles", () => {
       bundleRoot: value.root,
       output: value.output,
     });
+    const second = await convertOpenClawBundles({
+      graph: value.graph,
+      bundleRoot: value.root,
+      output: value.output,
+    });
+    expect(second.writes.every((write) => write.idempotent)).toBe(true);
+  });
+
+  it("writes a visible child beside the root trajectory", async () => {
+    const value = await fixture(false, "visible-child");
+    const result = await convertOpenClawBundles({
+      graph: value.graph,
+      bundleRoot: value.root,
+      output: value.output,
+    });
+    expect(result.status).toBe("partial");
+    const child = result.receipt.nodes.find((node) => node.sessionKey.endsWith(":child"));
+    expect(child?.trajectoryFile).toMatch(/^openclaw-[0-9a-f]{32}\.json$/u);
+    const fileName = child?.trajectoryFile;
+    if (!fileName) throw new Error("Missing sibling trajectory");
+    expect(result.receipt.relationships[0]?.trajectoryFile).toBe(fileName);
+    expect((await stat(join(value.output, fileName))).mode & 0o777).toBe(0o600);
+    const sibling = JSON.parse(await readFile(join(value.output, fileName), "utf8")) as {
+      schema_version?: string;
+      subagent_trajectories?: unknown;
+    };
+    expect(sibling.schema_version).toBe("ATIF-v1.8");
+    expect(sibling.subagent_trajectories).toBeUndefined();
+    expect((await readdir(value.output)).sort()).toEqual(
+      ["receipt.json", fileName, "trajectory.json"].sort(),
+    );
     const second = await convertOpenClawBundles({
       graph: value.graph,
       bundleRoot: value.root,

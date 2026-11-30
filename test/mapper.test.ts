@@ -3,6 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { trajectoryFileName } from "../src/atif/identity.js";
 import { mapFamilyToAtif } from "../src/atif/mapper.js";
 import { loadCapturedFamilyFromGraph } from "../src/capture/graph.js";
 import { normalizeFamily } from "../src/normalize/family.js";
@@ -126,10 +127,31 @@ describe("mapFamilyToAtif", () => {
   });
 
   it("reports metrics for captured nodes that ATIF does not recursively embed", async () => {
-    const result = await mapFamilyToAtif(await buildFamily({ relationshipKind: "visible-child" }));
+    const family = await buildFamily({ relationshipKind: "visible-child" });
+    const result = await mapFamilyToAtif(family);
+    const child = family.nodes.get("agent:main:subagent:child");
+    if (!child) throw new Error("fixture child is missing");
+    const fileName = trajectoryFileName({
+      sessionKey: child.key,
+      sessionId: child.sessionId,
+      leafId: child.leafId,
+      profile: family.profile,
+    });
     expect(result.trajectory.subagent_trajectories).toBeUndefined();
     expect(result.nodeMetrics.size).toBe(2);
-    expect(result.nodeMetrics.get("agent:main:subagent:child")?.total_prompt_tokens).toBe(3);
+    expect(result.nodeMetrics.get(child.key)?.total_prompt_tokens).toBe(3);
+    expect(result.relatedTrajectories.get(child.key)?.session_id).toBe("child-session");
+    expect(result.relatedTrajectories.get(child.key)?.final_metrics?.total_prompt_tokens).toBe(3);
+    const openclaw = result.trajectory.extra?.openclaw as {
+      relationships?: { trajectory_file?: string }[];
+    };
+    expect(openclaw.relationships?.[0]?.trajectory_file).toBe(fileName);
+    expect(
+      result.diagnostics.some(
+        (item) =>
+          item.code === "relationship-not-represented-in-atif" && item.message.includes(fileName),
+      ),
+    ).toBe(true);
   });
 
   it("attaches a subagent reference only to the proven result event", async () => {

@@ -25,7 +25,7 @@ import type {
 import { classifyRuntimeEvent } from "../models/runtime-events.js";
 import { compareCodeUnits } from "../ordering.js";
 import { ATIF_VERSION } from "../version.js";
-import { trajectoryId } from "./identity.js";
+import { trajectoryFileName, trajectoryId } from "./identity.js";
 import { MediaStore, mediaKind } from "./media.js";
 import {
   type AtifAgent,
@@ -45,6 +45,7 @@ export interface MappingResult {
   nodeMetrics: ReadonlyMap<string, AtifFinalMetrics>;
   nodeUsage: ReadonlyMap<string, NodeUsageSummary>;
   mediaFiles: ReadonlyMap<string, Buffer>;
+  relatedTrajectories: ReadonlyMap<string, AtifTrajectory>;
 }
 
 type StepState = {
@@ -518,11 +519,14 @@ async function buildNode(params: {
   nodeMetrics: Map<string, AtifFinalMetrics>;
   nodeUsage: Map<string, NodeUsageSummary>;
   media: MediaStore;
+  embedChildren?: boolean;
+  rootDocumentKeys?: ReadonlySet<string>;
 }): Promise<AtifTrajectory> {
+  const embedChildren = params.embedChildren !== false;
   if (params.visiting.has(params.node.key))
     throw new Error(`Session family contains a cycle at ${params.node.key}`);
   params.visiting.add(params.node.key);
-  const childPairs = params.node.childRelationships
+  const childPairs = (embedChildren ? params.node.childRelationships : [])
     .filter((relationship) => ["native-subagent", "acp-child"].includes(relationship.kind))
     .map((relationship) => ({
       relationship,
@@ -532,6 +536,7 @@ async function buildNode(params: {
       (pair): pair is { relationship: RelationshipEvidence; child: NormalizedNode } =>
         pair.child !== undefined,
     )
+    .filter((pair) => !params.nodeMetrics.has(pair.child.key))
     .sort((left, right) => compareCodeUnits(left.child.key, right.child.key));
   const children: AtifTrajectory[] = [];
   for (const { child } of childPairs) {
@@ -542,13 +547,36 @@ async function buildNode(params: {
   );
   const refsByCall = new Map<string, AtifSubagentRefLike[]>();
   for (const relationship of params.node.childRelationships) {
-    const child = childTrajectoryByKey.get(relationship.childKey);
-    if (!relationship.spawn?.eventId || !child?.trajectory_id) continue;
+    if (!["native-subagent", "acp-child"].includes(relationship.kind)) continue;
+    const childNode = params.family.nodes.get(relationship.childKey);
+    if (!relationship.spawn?.eventId || !childNode) continue;
+    const embedded = childTrajectoryByKey.get(relationship.childKey);
+    if (!embedded && embedChildren) continue;
     const key = spawnResultKey(relationship.spawn.toolCallId, relationship.spawn.eventId);
     const refs = refsByCall.get(key) ?? [];
+    const inRootDocument = params.rootDocumentKeys?.has(childNode.key) === true;
     refs.push({
-      trajectory_id: child.trajectory_id,
-      session_id: child.session_id,
+      trajectory_id:
+        embedded?.trajectory_id ??
+        trajectoryId({
+          sessionKey: childNode.key,
+          sessionId: childNode.sessionId,
+          leafId: childNode.leafId,
+          profile: params.family.profile,
+        }),
+      session_id: childNode.sessionId,
+      ...(embedded
+        ? {}
+        : {
+            trajectory_path: inRootDocument
+              ? "trajectory.json"
+              : trajectoryFileName({
+                  sessionKey: childNode.key,
+                  sessionId: childNode.sessionId,
+                  leafId: childNode.leafId,
+                  profile: params.family.profile,
+                }),
+          }),
       extra: { relationship_kind: relationship.kind },
     });
     refsByCall.set(key, refs);
@@ -635,11 +663,24 @@ async function buildNode(params: {
         wrapper_only: isAcpListingRow(params.node.row),
         bundle_warning_codes: params.node.bundleWarnings,
         runtime: runtimeProvenance(params.node),
-        relationships: otherRelationships.map((relationship) => ({
-          child_key: relationship.childKey,
-          kind: relationship.kind,
-          listing: relationship.listing,
-        })),
+        relationships: otherRelationships.map((relationship) => {
+          const child = params.family.nodes.get(relationship.childKey);
+          return {
+            child_key: relationship.childKey,
+            kind: relationship.kind,
+            listing: relationship.listing,
+            ...(child
+              ? {
+                  trajectory_file: trajectoryFileName({
+                    sessionKey: child.key,
+                    sessionId: child.sessionId,
+                    leafId: child.leafId,
+                    profile: params.family.profile,
+                  }),
+                }
+              : {}),
+          };
+        }),
       },
     },
     ...(children.length > 0 ? { subagent_trajectories: children } : {}),
@@ -662,18 +703,31 @@ export async function mapFamilyToAtif(family: SessionFamilySnapshot): Promise<Ma
     nodeUsage,
     media,
   });
+  validateAtifTrajectory(trajectory);
+  const embeddedKeys = new Set(nodeMetrics.keys());
+  const relatedTrajectories = new Map<string, AtifTrajectory>();
   for (const node of [...family.nodes.values()].sort((a, b) => compareCodeUnits(a.key, b.key))) {
-    if (nodeMetrics.has(node.key)) continue;
-    await buildNode({
+    if (embeddedKeys.has(node.key)) continue;
+    const related = await buildNode({
       family,
       node,
       visiting: new Set(),
       diagnostics,
       nodeMetrics,
       nodeUsage,
-      media: new MediaStore(),
+      media,
+      embedChildren: false,
+      rootDocumentKeys: embeddedKeys,
     });
+    validateAtifTrajectory(related);
+    relatedTrajectories.set(node.key, related);
   }
-  validateAtifTrajectory(trajectory);
-  return { trajectory, diagnostics, nodeMetrics, nodeUsage, mediaFiles: media.files };
+  return {
+    trajectory,
+    diagnostics,
+    nodeMetrics,
+    nodeUsage,
+    mediaFiles: media.files,
+    relatedTrajectories,
+  };
 }

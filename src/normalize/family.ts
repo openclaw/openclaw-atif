@@ -1,5 +1,6 @@
 /* eslint-disable complexity -- Completeness classification enumerates source cases. */
 import { createHash } from "node:crypto";
+import { trajectoryFileName } from "../atif/identity.js";
 import { type Diagnostic, deduplicateDiagnostics } from "../diagnostics.js";
 import type { OpenClawBundleV1 } from "../models/bundle-v1.js";
 import type { CapturedFamily, NormalizedNode, SessionFamilySnapshot } from "../models/family.js";
@@ -128,9 +129,20 @@ export function normalizeFamily(captured: CapturedFamily): SessionFamilySnapshot
     );
     for (const relationship of childRelationships) {
       if (!["native-subagent", "acp-child"].includes(relationship.kind)) {
+        const child = captured.nodes.get(relationship.childKey);
+        const exportedAs = child
+          ? trajectoryFileName({
+              sessionKey: child.key,
+              sessionId: child.sessionId,
+              leafId: child.bundle.manifest.leafId,
+              profile: captured.profile,
+            })
+          : undefined;
         diagnostics.push({
           code: "relationship-not-represented-in-atif",
-          message: `ATIF-v1.8 has no recursive embedding contract for ${relationship.kind}`,
+          message: exportedAs
+            ? `ATIF-v1.8 has no recursive embedding contract for ${relationship.kind}; exported as ${exportedAs}`
+            : `ATIF-v1.8 has no recursive embedding contract for ${relationship.kind}`,
           nodeKey: key,
         });
       }
