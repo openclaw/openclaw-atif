@@ -47,7 +47,8 @@ The output directory contains:
 ```text
 trajectory.json
 receipt.json
-media/          # retained image/audio files, when present
+openclaw-<id>.json  # sessions ATIF does not embed, when present
+media/               # retained image/audio files, when present
 ```
 
 `trajectory.json` is ATIF-v1.8. `receipt.json` states whether the export is complete or partial and lists source limits, redaction, unresolved relationships, hashes, and metric scopes.
@@ -178,6 +179,8 @@ OpenClaw trajectory bundles are redacted support artifacts. They can omit inacti
 OpenClaw ATIF keeps these limits in the receipt. It does not upload trajectories or recover removed values.
 
 A child session is linked to a parent tool result only when the public source contains an exact structured `sessions_spawn` relationship. Listing-only descendants can still be included, but the export is marked partial.
+
+Native subagents and ACP children are embedded in `trajectory.json`. Forks, cron runs, visible children, adopted sessions, rotations, and unknown children are written as sibling `openclaw-<id>.json` files. The receipt names each file. The root export stays partial because ATIF-v1.8 does not embed those relationships.
 
 ## Library
 

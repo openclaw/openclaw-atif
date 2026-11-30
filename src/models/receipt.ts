@@ -32,6 +32,7 @@ export interface ExportReceipt {
     generationCoverage: "public-exported-generation";
     sourceHashes: Record<string, string>;
     diagnostics: Diagnostic[];
+    trajectoryFile?: string;
   }[];
   relationships: {
     parentKey: string;
@@ -40,6 +41,7 @@ export interface ExportReceipt {
     listing: boolean;
     toolCallId?: string;
     referenceStatus: "resolved" | "unresolved" | "not-applicable";
+    trajectoryFile?: string;
   }[];
   familyMetrics: MetricTotals;
   accounting?: AccountingEvidence;

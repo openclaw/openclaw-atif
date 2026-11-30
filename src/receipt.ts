@@ -31,6 +31,7 @@ export function buildReceipt(params: {
   nodeMetrics: ReadonlyMap<string, AtifFinalMetrics>;
   nodeUsage?: ReadonlyMap<string, NodeUsageSummary>;
   legacyMigration?: LegacyMigrationReceipt;
+  trajectoryFiles?: ReadonlyMap<string, string>;
 }): ExportReceipt {
   const root = params.family.nodes.get(params.family.rootKey);
   if (!root || !params.trajectory.trajectory_id)
@@ -76,6 +77,9 @@ export function buildReceipt(params: {
         generationCoverage: "public-exported-generation",
         sourceHashes: { ...node.sourceHashes },
         diagnostics: node.diagnostics,
+        ...(params.trajectoryFiles?.get(node.key)
+          ? { trajectoryFile: params.trajectoryFiles.get(node.key) }
+          : {}),
       })),
     relationships: params.family.relationships.map((relationship) => ({
       parentKey: relationship.parentKey,
@@ -88,6 +92,9 @@ export function buildReceipt(params: {
           ? "resolved"
           : "unresolved"
         : "not-applicable",
+      ...(params.trajectoryFiles?.get(relationship.childKey)
+        ? { trajectoryFile: params.trajectoryFiles.get(relationship.childKey) }
+        : {}),
     })),
     familyMetrics,
     ...(params.nodeUsage ? { accounting: accountingEvidence(params.nodeUsage) } : {}),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Write fork, cron, visible, adopted, rotation, and unknown-child sessions as sibling ATIF files beside `trajectory.json`. The root document still embeds only native subagents and ACP children, and the export stays partial for the relationships ATIF does not embed.
+
 - Keep explicitly unavailable OpenClaw usage out of observed token and cost totals; preserve measured zeros and mark incomplete trajectory and family costs.
 
 - Honor `--keep-source-bundles` on failed exports and report the retained path for diagnosis, while still removing temporary private migration state.

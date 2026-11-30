@@ -18,9 +18,10 @@ Both commands call the same normalization, mapping, validation, and writer code.
 
 The output directory contains:
 
-- `trajectory.json`: one recursive ATIF-v1.8 document.
-- `receipt.json`: source, completeness, privacy, metric, and validation evidence.
-- `media/`: retained image and audio files, when present.
+- `trajectory.json`: one recursive ATIF-v1.8 document. Native subagents and ACP children are embedded here.
+- `openclaw-<id>.json`: one ATIF-v1.8 document for each captured session that ATIF-v1.8 does not embed (fork, cron, visible child, adopted session, rotation, or unknown child), when present. `<id>` is that session's trajectory id. These files sit beside `trajectory.json`, so retained media paths resolve the same way.
+- `receipt.json`: source, completeness, privacy, metric, and validation evidence. A node exported as its own file includes `trajectoryFile`.
+- `media/`: retained image and audio files, when present. Media from sibling trajectories uses this same directory.
 
 Local media paths in the trajectory are relative to this output directory. For example:
 
