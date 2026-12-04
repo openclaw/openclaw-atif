@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Upgrade the Minimatch security override to 11.0.8 to fix wildcard-pattern denial of service and literal escaping advisories across development tooling.
+
+- Refresh Biome, Node 24 declarations, paired Vitest/coverage, and TypeScript ESLint while retaining the TypeScript 6 and Node 24 compatibility boundaries. Thanks @dependabot. #63
+- Align the contributor template with the shared four-part review outline while retaining ATIF compatibility and privacy guidance. Thanks @hannesrudolph. #59
+
 - Keep explicitly unavailable OpenClaw usage out of observed token and cost totals; preserve measured zeros and mark incomplete trajectory and family costs.
 
 - Honor `--keep-source-bundles` on failed exports and report the retained path for diagnosis, while still removing temporary private migration state.
