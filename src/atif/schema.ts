@@ -155,7 +155,7 @@ const subagentRefSchema = z
   })
   .strict()
   .refine((value) => value.trajectory_id !== undefined || value.trajectory_path !== undefined, {
-    message: "Subagent reference requires trajectory_id or trajectory_path",
+    error: "Subagent reference requires trajectory_id or trajectory_path",
   });
 const observationResultSchema = z
   .object({
