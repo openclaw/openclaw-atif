@@ -2,14 +2,17 @@
 
 ## Unreleased
 
-- Upgrade the Minimatch security override to 11.0.8 to fix wildcard-pattern denial of service and literal escaping advisories across development tooling.
+## 0.1.7 — 2026-12-05
 
-- Refresh Biome, Node 24 declarations, paired Vitest/coverage, and TypeScript ESLint while retaining the TypeScript 6 and Node 24 compatibility boundaries. Thanks @dependabot. #63
-- Align the contributor template with the shared four-part review outline while retaining ATIF compatibility and privacy guidance. Thanks @hannesrudolph. #59
+**Highlights:** Preserve unavailable usage and failed-export source bundles, and patch development-tooling denial-of-service advisories.
+
+[npm 0.1.7](https://www.npmjs.com/package/@openclaw/openclaw-atif/v/0.1.7) · [tarball](https://registry.npmjs.org/@openclaw/openclaw-atif/-/openclaw-atif-0.1.7.tgz) · [integrity metadata](https://registry.npmjs.org/@openclaw%2Fopenclaw-atif/0.1.7) · [CI](https://github.com/openclaw/openclaw-atif/actions/workflows/ci.yml)
 
 - Keep explicitly unavailable OpenClaw usage out of observed token and cost totals; preserve measured zeros and mark incomplete trajectory and family costs.
-
 - Honor `--keep-source-bundles` on failed exports and report the retained path for diagnosis, while still removing temporary private migration state.
+- Upgrade the Minimatch security override to 11.0.8 to fix wildcard-pattern denial of service and literal escaping advisories across development tooling.
+- Refresh Biome, Node 24 declarations, paired Vitest/coverage, and TypeScript ESLint while retaining the TypeScript 6 and Node 24 compatibility boundaries. Thanks @dependabot. #63
+- Align the contributor template with the shared four-part review outline while retaining ATIF compatibility and privacy guidance. Thanks @hannesrudolph. #59
 
 ## 0.1.6 — 2026-11-26
 
