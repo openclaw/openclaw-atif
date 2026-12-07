@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Synchronize PR author guidance with core while retaining ATIF compatibility and privacy requirements.
+
 ## 0.1.7 — 2026-12-05
 
 **Highlights:** Preserve unavailable usage and failed-export source bundles, and patch development-tooling denial-of-service advisories.

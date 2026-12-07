@@ -37,6 +37,7 @@ and push to `main`.
 
 - Keep one logical change per pull request and use a title such as `fix(cli): report invalid options`.
 - Explain the defect, owner boundary, compatibility impact, and validation.
+  Call out public bundle, ATIF, library API, filesystem, and privacy changes.
 - Add regression coverage for behavior changes and an `Unreleased` entry in `CHANGELOG.md`.
 - Keep OpenClaw storage interpretation in OpenClaw. Consume only public bundle facts.
 - Use synthetic fixtures. Redact credentials, session content, personal paths, and private hostnames.
