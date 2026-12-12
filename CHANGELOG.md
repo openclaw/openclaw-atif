@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Patch the development-tooling Minimatch cache-weighting advisory with the 11.0.12 security override.
+
+- Refresh Biome, ESLint, TypeScript ESLint, Node 24 declarations, and setup-node while retaining the Node 24 and TypeScript 6 compatibility boundaries and security overrides. Thanks @dependabot! #67 #68
+
 - Synchronize PR author guidance with core while retaining ATIF compatibility and privacy requirements.
 
 ## 0.1.7 — 2026-12-05
