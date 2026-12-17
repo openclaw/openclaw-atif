@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shrink the npm download by omitting JavaScript and declaration maps that point to unpublished TypeScript files. The CLI, library types and exported trajectories are unchanged.
+
 - Patch the development-tooling Minimatch cache-weighting advisory with the 11.0.12 security override.
 
 - Refresh Biome, ESLint, TypeScript ESLint, Node 24 declarations, and setup-node while retaining the Node 24 and TypeScript 6 compatibility boundaries and security overrides. Thanks @dependabot! #67 #68

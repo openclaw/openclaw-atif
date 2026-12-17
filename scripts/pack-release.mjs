@@ -17,6 +17,9 @@ const [packed] = JSON.parse(
     encoding: "utf8",
   }),
 );
+for (const file of packed.files) {
+  if (file.path.endsWith(".map")) throw new Error(`Unexpected source map in package: ${file.path}`);
+}
 const metadata = {
   PACKAGE_TARBALL: join(destination, packed.filename),
   PACKAGE_INTEGRITY: packed.integrity,
