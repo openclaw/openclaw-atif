@@ -152,6 +152,24 @@ export function extractSpawnEvidence(events: readonly TrajectoryEvent[]): SpawnE
   );
 }
 
+export class SpawnEvidenceIndex {
+  readonly #parents = new Map<OpenClawBundleV1, Map<string, SpawnEvidence[]>>();
+
+  forChild(parent: OpenClawBundleV1, childKey: string): readonly SpawnEvidence[] {
+    let children = this.#parents.get(parent);
+    if (!children) {
+      children = new Map<string, SpawnEvidence[]>();
+      for (const spawn of extractSpawnEvidence(parent.events)) {
+        const matches = children.get(spawn.childSessionKey);
+        if (matches) matches.push(spawn);
+        else children.set(spawn.childSessionKey, [spawn]);
+      }
+      this.#parents.set(parent, children);
+    }
+    return children.get(childKey) ?? [];
+  }
+}
+
 export function spawnMatchesBundle(spawn: SpawnEvidence, bundle: OpenClawBundleV1): boolean {
   return spawn.runId !== undefined && bundle.events.some((event) => event.runId === spawn.runId);
 }

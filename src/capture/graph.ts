@@ -13,7 +13,7 @@ import type {
 import { loadOpenClawBundle } from "../openclaw/bundle-v1.js";
 import { stableCompactStringify } from "../stable-json.js";
 import { DEFAULT_PROFILE } from "../version.js";
-import { extractSpawnEvidence, spawnMatchesBundle } from "./relationships.js";
+import { SpawnEvidenceIndex, spawnMatchesBundle } from "./relationships.js";
 import { restoreCaptureEvidence } from "./replay.js";
 
 const RELATIONSHIP_KINDS = new Set<RelationshipKind>([
@@ -102,15 +102,14 @@ export async function loadCapturedFamilyFromGraph(
     });
   }
   if (!nodes.has(graph.rootKey)) throw new Error("Bundle graph root is missing");
+  const spawns = new SpawnEvidenceIndex();
   for (const graphNode of graph.nodes) {
     if (!graphNode.parentKey) continue;
     const source = nodes.get(graphNode.sessionKey);
     const parent = nodes.get(graphNode.parentKey);
     if (!source || !parent)
       throw new Error(`Bundle graph parent is missing: ${graphNode.parentKey}`);
-    const matchingEvidence = extractSpawnEvidence(parent.bundle.events).filter(
-      (item) => item.childSessionKey === graphNode.sessionKey,
-    );
+    const matchingEvidence = spawns.forChild(parent.bundle, graphNode.sessionKey);
     const spawn = graphNode.toolCallId
       ? matchingEvidence.find((item) => item.toolCallId === graphNode.toolCallId)
       : matchingEvidence.length === 1
@@ -165,5 +164,6 @@ export async function loadCapturedFamilyFromGraph(
       stable: true,
     },
     asRecord(value)?.capture,
+    spawns,
   );
 }

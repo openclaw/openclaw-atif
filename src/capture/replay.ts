@@ -5,7 +5,7 @@ import { sessionListingRowSchema } from "../models/bundle-v1.js";
 import type { CapturedFamily } from "../models/family.js";
 import { compareCodeUnits } from "../ordering.js";
 import { stableCompactStringify, stableStringify } from "../stable-json.js";
-import { extractSpawnEvidence } from "./relationships.js";
+import type { SpawnEvidenceIndex } from "./relationships.js";
 
 const diagnostic = z
   .object({
@@ -125,15 +125,19 @@ function restoreRows(family: CapturedFamily, capture: ReplayEvidence): void {
   if (seen.size !== family.nodes.size) throw new Error("Replay capture node coverage mismatch");
 }
 
-function validateRelationships(family: CapturedFamily, capture: ReplayEvidence): void {
+function validateRelationships(
+  family: CapturedFamily,
+  capture: ReplayEvidence,
+  spawns: SpawnEvidenceIndex,
+): void {
   for (const edge of capture.relationships) {
     const parent = family.nodes.get(edge.parentKey);
     if (!parent) throw new Error("Replay relationship parent missing");
     if (
       edge.spawn &&
-      !extractSpawnEvidence(parent.bundle.events).some(
-        (spawn) => stableCompactStringify(spawn) === stableCompactStringify(edge.spawn),
-      )
+      !spawns
+        .forChild(parent.bundle, edge.spawn.childSessionKey)
+        .some((spawn) => stableCompactStringify(spawn) === stableCompactStringify(edge.spawn))
     )
       throw new Error("Replay spawn is not proven by the parent bundle");
     if (
@@ -160,11 +164,15 @@ function validateRelationships(family: CapturedFamily, capture: ReplayEvidence):
     throw new Error("Replay relationship coverage mismatch");
 }
 
-export function restoreCaptureEvidence(family: CapturedFamily, value: unknown): CapturedFamily {
+export function restoreCaptureEvidence(
+  family: CapturedFamily,
+  value: unknown,
+  spawns: SpawnEvidenceIndex,
+): CapturedFamily {
   if (value === undefined) return family;
   const capture = replaySchema.parse(value);
   restoreRows(family, capture);
-  validateRelationships(family, capture);
+  validateRelationships(family, capture, spawns);
   return {
     ...family,
     stable: capture.stable,

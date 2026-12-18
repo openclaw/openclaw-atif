@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Load and replay graphs with many sibling sessions faster by reading each parent’s spawn evidence once per graph.
+
 - Shrink the npm download by omitting JavaScript and declaration maps that point to unpublished TypeScript files. The CLI, library types and exported trajectories are unchanged.
 
 - Patch the development-tooling Minimatch cache-weighting advisory with the 11.0.12 security override.
