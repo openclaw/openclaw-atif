@@ -1,10 +1,11 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadCapturedFamilyFromGraph, parseBundleGraph } from "../src/capture/graph.js";
+import { writeReplayGraph } from "../src/capture/replay.js";
 import type { BundleGraphManifest } from "../src/models/family.js";
-import { childEvents, rootEvents, writeBundle } from "./helpers.js";
+import { childEvents, event, rootEvents, writeBundle } from "./helpers.js";
 
 describe("bundle graph", () => {
   it("rejects malformed graph fields", () => {
@@ -112,6 +113,62 @@ describe("bundle graph", () => {
     graph.nodes[1] = { ...childNode, toolCallId: "bogus" };
     await writeFile(graphPath, JSON.stringify(graph));
     await expect(loadCapturedFamilyFromGraph(graphPath, root)).rejects.toThrow("not proven");
+  });
+
+  it("keeps ambiguous sibling spawns separate on replay", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "openclaw-atif-graph-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const events = ["a", "b", "a"].flatMap((childSessionKey, index) => {
+      const toolCallId = `call-${String(index)}`;
+      const source = "transcript" as const;
+      const sessionId = "parent";
+      return [
+        event({
+          seq: 2 * index + 1,
+          source,
+          sessionId,
+          type: "tool.call",
+          data: { name: "sessions_spawn", toolCallId },
+        }),
+        event({
+          seq: 2 * index + 2,
+          source,
+          sessionId,
+          type: "tool.result",
+          data: { message: { toolCallId, details: { childSessionKey, runId: "child-run" } } },
+        }),
+      ];
+    });
+    await writeBundle({ root, name: "parent", sessionId: "parent", sessionKey: "parent", events });
+    for (const key of ["a", "b"]) {
+      await writeBundle({
+        root,
+        name: key,
+        sessionId: key,
+        sessionKey: key,
+        events: childEvents(key),
+      });
+    }
+    const graph = {
+      schema: "openclaw-atif-bundle-graph-v1",
+      rootKey: "parent",
+      openclawVersion: "test",
+      nodes: [
+        { sessionKey: "parent", bundleDir: "parent" },
+        { sessionKey: "a", bundleDir: "a", parentKey: "parent" },
+        { sessionKey: "b", bundleDir: "b", parentKey: "parent" },
+      ],
+    };
+    const path = join(root, "input.json");
+    await writeFile(path, JSON.stringify(graph));
+    const family = await loadCapturedFamilyFromGraph(path, root);
+    expect(family.relationships.map((edge) => edge.spawn?.toolCallId)).toEqual([
+      undefined,
+      "call-1",
+    ]);
+    await writeReplayGraph(family, await realpath(root));
+    const replay = await loadCapturedFamilyFromGraph(join(root, "graph.json"), root);
+    expect(replay.relationships).toEqual(family.relationships);
   });
 
   it("rejects duplicate nodes, missing parents, wrong roots, and disconnected cycles", async () => {
