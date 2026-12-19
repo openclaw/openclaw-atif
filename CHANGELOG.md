@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give routine dependency updates a seven-day Dependabot cooldown.
+
 - Load and replay graphs with many sibling sessions faster by reading each parent’s spawn evidence once per graph.
 
 - Shrink the npm download by omitting JavaScript and declaration maps that point to unpublished TypeScript files. The CLI, library types and exported trajectories are unchanged.
