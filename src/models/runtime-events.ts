@@ -29,8 +29,6 @@ const promptObservationSchema = z
   })
   .loose();
 
-// Runtime tool records are execution evidence, not transcript messages. Payloads
-// may be omitted or have any public JSON shape; preserve them without coercion.
 const toolCallSchema = z.object({ toolCallId: z.string().min(1), name: z.string().min(1) }).loose();
 const toolResultSchema = toolCallSchema
   .extend({
@@ -39,8 +37,6 @@ const toolResultSchema = toolCallSchema
     isError: z.boolean().optional(),
   })
   .refine(({ success, status, isError }) => {
-    // Native Codex exports before success was unified carry status/isError.
-    // A retained process or unknown outcome does not prove success or failure.
     if (status === "running" || status === "unknown")
       return success === undefined && isError !== true;
     if (status !== undefined)
