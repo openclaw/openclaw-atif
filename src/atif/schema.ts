@@ -1,9 +1,7 @@
 /* eslint-disable complexity -- Recursive ATIF cross-field validation is explicit. */
 import { z } from "zod";
-import { isJsonObject, type JsonObject, type JsonValue } from "../json.js";
+import { isJsonObject, type JsonObject } from "../json.js";
 import { ATIF_VERSION } from "../version.js";
-
-export type { JsonObject, JsonValue };
 
 export type AtifContentPart = z.infer<typeof contentPartSchema>;
 
@@ -225,7 +223,7 @@ const agentSchema = z
   })
   .strict();
 
-export const atifTrajectorySchema: z.ZodType<AtifTrajectory> = z.lazy(() =>
+const atifTrajectorySchema: z.ZodType<AtifTrajectory> = z.lazy(() =>
   z
     .object({
       schema_version: z.literal(ATIF_VERSION),

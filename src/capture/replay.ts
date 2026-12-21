@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { sessionListingRowSchema } from "../models/bundle-v1.js";
-import type { CapturedFamily } from "../models/family.js";
+import { type CapturedFamily, relationshipKinds } from "../models/family.js";
 import { compareCodeUnits } from "../ordering.js";
 import { stableCompactStringify, stableStringify } from "../stable-json.js";
 import type { SpawnEvidenceIndex } from "./relationships.js";
@@ -29,16 +29,7 @@ const replaySchema = z
         .object({
           parentKey: z.string(),
           childKey: z.string(),
-          kind: z.enum([
-            "native-subagent",
-            "acp-child",
-            "visible-child",
-            "fork",
-            "rotation",
-            "cron",
-            "adopted",
-            "unknown-child",
-          ]),
+          kind: z.enum(relationshipKinds),
           listing: z.boolean(),
           spawn: z
             .object({

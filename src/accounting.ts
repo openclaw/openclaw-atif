@@ -3,11 +3,11 @@ import { compareCodeUnits } from "./ordering.js";
 
 const COMPONENTS = ["input", "output", "cacheRead", "cacheWrite", "costUsd"] as const;
 type Component = (typeof COMPONENTS)[number];
-export interface UsageSummary {
+interface UsageSummary {
   messages: number;
   components: Record<Component, { observed: number; total: number | null }>;
 }
-export interface ModelUsageSummary extends UsageSummary {
+interface ModelUsageSummary extends UsageSummary {
   model: string | null;
 }
 export interface NodeUsageSummary extends UsageSummary {

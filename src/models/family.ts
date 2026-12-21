@@ -1,15 +1,21 @@
 import type { Diagnostic } from "../diagnostics.js";
 import type { OpenClawBundleV1, SessionListingRow, TrajectoryEvent } from "./bundle-v1.js";
 
-export type RelationshipKind =
-  | "native-subagent"
-  | "acp-child"
-  | "visible-child"
-  | "fork"
-  | "rotation"
-  | "cron"
-  | "adopted"
-  | "unknown-child";
+export const relationshipKinds = [
+  "native-subagent",
+  "acp-child",
+  "visible-child",
+  "fork",
+  "rotation",
+  "cron",
+  "adopted",
+  "unknown-child",
+] as const;
+export type RelationshipKind = (typeof relationshipKinds)[number];
+
+export function isEmbedded(kind: RelationshipKind): boolean {
+  return kind === "native-subagent" || kind === "acp-child";
+}
 
 export interface SpawnEvidence {
   toolCallId: string;
@@ -78,7 +84,7 @@ export interface SessionFamilySnapshot {
   listingAfterHash: string;
 }
 
-export interface BundleGraphNode {
+interface BundleGraphNode {
   sessionKey: string;
   bundleDir: string;
   parentKey?: string;

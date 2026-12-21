@@ -20,8 +20,8 @@ const OPTIONAL_FILES = new Set([
   "tools.json",
 ]);
 const KNOWN_FILES = new Set<string>([...REQUIRED_FILES, ...OPTIONAL_FILES]);
-export const DEFAULT_MAX_BUNDLE_BYTES = 64 * 1024 * 1024;
-export const DEFAULT_MAX_EVENTS = 250_000;
+const DEFAULT_MAX_BUNDLE_BYTES = 64 * 1024 * 1024;
+const DEFAULT_MAX_EVENTS = 250_000;
 
 async function readRegularFile(root: string, name: string, maxBytes: number): Promise<Buffer> {
   if (basename(name) !== name || name.includes(".."))

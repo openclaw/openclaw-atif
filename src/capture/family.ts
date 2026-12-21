@@ -6,7 +6,7 @@ import { readNonBlankString } from "../json.js";
 import type { SessionListing, SessionListingRow } from "../models/bundle-v1.js";
 import type { CapturedFamily, RelationshipEvidence, SourceNode } from "../models/family.js";
 import { loadOpenClawBundle } from "../openclaw/bundle-v1.js";
-import { parseStructuredOutput } from "../openclaw/capabilities.js";
+import { parseFinalJsonObject } from "../openclaw/json-output.js";
 import { type CommandOptions, type CommandResult, runOpenClaw } from "../openclaw/process.js";
 import { DEFAULT_PROFILE } from "../version.js";
 import {
@@ -52,7 +52,7 @@ async function listSessions(options: CaptureOptions): Promise<SessionListing> {
     ["sessions", "--all-agents", "--limit", "all", "--json"],
     { ...options.command, env: commandEnvironment(options.stateDir, options.command?.env) },
   );
-  return parseSessionListing(parseStructuredOutput(result.stdout));
+  return parseSessionListing(parseFinalJsonObject(result.stdout));
 }
 
 async function validateBundleDirectory(stagingRoot: string, value: string): Promise<string> {
@@ -94,7 +94,7 @@ async function exportNode(
   } catch (error) {
     throw new CaptureRaceError(`OpenClaw could not export session ${row.key}`, { cause: error });
   }
-  const summary = parseStructuredOutput(result.stdout);
+  const summary = parseFinalJsonObject(result.stdout);
   const outputDir = readNonBlankString(summary.outputDir);
   const sessionId = readNonBlankString(summary.sessionId);
   if (!outputDir || !sessionId)
@@ -217,14 +217,7 @@ async function captureAttempt(
       : {}),
     profile: options.profile ?? DEFAULT_PROFILE,
     nodes,
-    relationships: [
-      ...new Map(
-        relationships.map((relationship) => [
-          `${relationship.parentKey}\u0000${relationship.childKey}`,
-          relationship,
-        ]),
-      ).values(),
-    ],
+    relationships,
     diagnostics,
     listingBeforeHash: beforeHash,
     listingAfterHash: afterHash,
@@ -237,22 +230,16 @@ export async function captureOpenClawFamily(options: CaptureOptions): Promise<Ca
   if (!Number.isSafeInteger(retries) || retries <= 0) {
     throw new Error("Capture retries must be a positive integer");
   }
-  let last: CapturedFamily | undefined;
-  for (let attempt = 0; attempt < retries; attempt += 1) {
-    const attemptRoot = join(options.stagingRoot, `attempt-${String(attempt + 1)}`);
+  for (let attempt = 1; ; attempt += 1) {
+    const finalAttempt = attempt === retries;
+    const attemptRoot = join(options.stagingRoot, `attempt-${String(attempt)}`);
     await mkdir(attemptRoot, { recursive: false, mode: 0o700 });
     await chmod(attemptRoot, 0o700);
     try {
-      last = await captureAttempt(
-        { ...options, stagingRoot: attemptRoot },
-        attempt === retries - 1,
-      );
+      const family = await captureAttempt({ ...options, stagingRoot: attemptRoot }, finalAttempt);
+      if (family.stable || finalAttempt) return family;
     } catch (error) {
-      if (error instanceof CaptureRaceError && attempt < retries - 1) continue;
-      throw error;
+      if (!(error instanceof CaptureRaceError) || finalAttempt) throw error;
     }
-    if (last.stable) return last;
   }
-  if (!last) throw new Error("OpenClaw capture did not run");
-  return last;
 }

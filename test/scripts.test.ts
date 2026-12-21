@@ -31,6 +31,7 @@ describe("validation scripts", () => {
     const bin = join(root, "bin");
     await mkdir(bin);
     try {
+      await writeFile(join(bin, "package.json"), JSON.stringify({ type: "commonjs" }));
       await writeFile(join(bin, "mktemp"), '#!/bin/sh\nprintf "%s\\n" "$FIXTURE_ROOT"\n', {
         mode: 0o700,
       });

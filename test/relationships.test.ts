@@ -131,8 +131,8 @@ describe("relationship discovery", () => {
     expect(extractSpawnEvidence(events)).toEqual([]);
   });
 
-  it("does not accept session-looking free-form prose", () => {
-    const events = [
+  function spawnsFrom(content: unknown) {
+    return extractSpawnEvidence([
       event({
         seq: 1,
         source: "transcript",
@@ -145,45 +145,29 @@ describe("relationship discovery", () => {
         source: "transcript",
         type: "tool.result",
         sessionId: "root",
-        data: {
-          message: {
-            toolCallId: "call",
-            toolName: "sessions_spawn",
-            content: "Created agent:main:subagent:phantom successfully",
-          },
-        },
+        data: { message: { toolCallId: "call", toolName: "sessions_spawn", content } },
       }),
-    ];
-    expect(extractSpawnEvidence(events)).toEqual([]);
+    ]);
+  }
+
+  it("accepts exact JSON content and ignores prose and embedded fragments", () => {
+    const exact = JSON.stringify({ childSessionKey: "agent:main:subagent:real" });
+    expect(spawnsFrom(exact)).toHaveLength(1);
+    expect(spawnsFrom("Created agent:main:subagent:phantom successfully")).toEqual([]);
+    expect(spawnsFrom(`result: ${exact}`)).toEqual([]);
   });
 
-  it("accepts exact JSON content but not an embedded JSON fragment", () => {
-    const exact = [
-      event({
-        seq: 1,
-        source: "transcript",
-        type: "tool.call",
-        sessionId: "root",
-        data: { toolCallId: "call", name: "sessions_spawn" },
-      }),
-      event({
-        seq: 2,
-        source: "transcript",
-        type: "tool.result",
-        sessionId: "root",
-        data: {
-          message: {
-            toolCallId: "call",
-            toolName: "sessions_spawn",
-            content: JSON.stringify({ childSessionKey: "agent:main:subagent:real" }),
-          },
-        },
-      }),
-    ];
-    const prose = structuredClone(exact);
-    const message = prose[1]?.data?.message as Record<string, unknown>;
-    message.content = `result: ${String(message.content)}`;
-    expect(extractSpawnEvidence(exact)).toHaveLength(1);
-    expect(extractSpawnEvidence(prose)).toEqual([]);
+  it("deduplicates nested child keys and requires a single observed run ID", () => {
+    const details = [{ sessionKey: ["child", "child"] }, { childSessionKey: "second" }];
+    const found = spawnsFrom([
+      { type: "text", text: JSON.stringify({ details, runId: ["run", "run"] }) },
+    ]);
+    expect(found.map(({ childSessionKey, runId }) => [childSessionKey, runId])).toEqual([
+      ["child", "run"],
+      ["second", "run"],
+    ]);
+    const ambiguous = spawnsFrom([{ details, runId: ["one", "two"] }]);
+    expect(ambiguous).toHaveLength(2);
+    for (const spawn of ambiguous) expect(spawn.runId).toBeUndefined();
   });
 });

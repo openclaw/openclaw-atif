@@ -2,7 +2,12 @@
 import { createHash } from "node:crypto";
 import { type Diagnostic, deduplicateDiagnostics } from "../diagnostics.js";
 import type { OpenClawBundleV1 } from "../models/bundle-v1.js";
-import type { CapturedFamily, NormalizedNode, SessionFamilySnapshot } from "../models/family.js";
+import {
+  type CapturedFamily,
+  isEmbedded,
+  type NormalizedNode,
+  type SessionFamilySnapshot,
+} from "../models/family.js";
 import { classifyRuntimeEvent } from "../models/runtime-events.js";
 import { compareCodeUnits } from "../ordering.js";
 import { stableCompactStringify } from "../stable-json.js";
@@ -127,14 +132,13 @@ export function normalizeFamily(captured: CapturedFamily): SessionFamilySnapshot
       compareCodeUnits(left.childKey, right.childKey),
     );
     for (const relationship of childRelationships) {
-      if (!["native-subagent", "acp-child"].includes(relationship.kind)) {
+      if (!isEmbedded(relationship.kind)) {
         diagnostics.push({
           code: "relationship-not-represented-in-atif",
           message: `ATIF-v1.8 has no recursive embedding contract for ${relationship.kind}`,
           nodeKey: key,
         });
-      }
-      if (!relationship.spawn && ["native-subagent", "acp-child"].includes(relationship.kind)) {
+      } else if (!relationship.spawn) {
         diagnostics.push({
           code: "subagent-reference-unresolved",
           message:

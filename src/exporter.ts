@@ -3,11 +3,12 @@ import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mapFamilyToAtif } from "./atif/mapper.js";
-import { type AtifTrajectory, validateAtifTrajectory } from "./atif/schema.js";
+import type { AtifTrajectory } from "./atif/schema.js";
 import { captureOpenClawFamily } from "./capture/family.js";
 import { loadCapturedFamilyFromGraph } from "./capture/graph.js";
 import { writeReplayGraph } from "./capture/replay.js";
 import { type LegacyMigrationReceipt, prepareLegacyMigrationCopy } from "./legacy/migrate-copy.js";
+import type { CapturedFamily } from "./models/family.js";
 import type { ExportReceipt } from "./models/receipt.js";
 import { normalizeFamily } from "./normalize/family.js";
 import { probeOpenClaw } from "./openclaw/capabilities.js";
@@ -64,33 +65,38 @@ export interface ExportOptions {
   command?: CommandOptions;
 }
 
-async function commitExport(params: {
-  output: string;
-  force?: boolean;
-  requireComplete?: boolean;
-  trajectory: AtifTrajectory;
-  receipt: ExportReceipt;
-  mediaFiles: ReadonlyMap<string, Buffer>;
-  signal?: AbortSignal;
-}): Promise<ExportResult> {
-  validateAtifTrajectory(params.trajectory);
-  if (params.requireComplete && params.receipt.status !== "complete")
+async function commitExport(
+  captured: CapturedFamily,
+  options: {
+    output: string;
+    force?: boolean;
+    requireComplete?: boolean;
+    signal?: AbortSignal;
+    retainAt?: string;
+    legacyMigration?: LegacyMigrationReceipt;
+  },
+): Promise<ExportResult> {
+  const family = normalizeFamily(captured);
+  const mapped = await mapFamilyToAtif(family);
+  const receipt = buildReceipt({ family, ...mapped, legacyMigration: options.legacyMigration });
+  if (options.retainAt) await writeReplayGraph(captured, options.retainAt);
+  if (options.requireComplete && receipt.status !== "complete")
     throw new Error("Export is partial and --require-complete was requested");
   const files = new Map<string, OutputContent>([
-    ["trajectory.json", stableStringify(params.trajectory)],
-    ["receipt.json", stableStringify(params.receipt)],
-    ...params.mediaFiles,
+    ["trajectory.json", stableStringify(mapped.trajectory)],
+    ["receipt.json", stableStringify(receipt)],
+    ...mapped.mediaFiles,
   ]);
   const writes = await writeAtomicDirectory(
-    params.output,
+    options.output,
     files,
-    params.force ?? false,
-    params.signal,
+    options.force ?? false,
+    options.signal,
   );
   return {
-    status: params.receipt.status,
-    trajectory: params.trajectory,
-    receipt: params.receipt,
+    status: receipt.status,
+    trajectory: mapped.trajectory,
+    receipt,
     writes,
   };
 }
@@ -143,25 +149,13 @@ export async function exportOpenClawFamily(options: ExportOptions): Promise<Expo
       maxDepth: options.maxDepth,
       command,
     });
-    const family = normalizeFamily(captured);
-    const mapped = await mapFamilyToAtif(family);
-    const receipt = buildReceipt({
-      family,
-      trajectory: mapped.trajectory,
-      diagnostics: mapped.diagnostics,
-      nodeMetrics: mapped.nodeMetrics,
-      nodeUsage: mapped.nodeUsage,
-      legacyMigration,
-    });
-    if (options.keepSourceBundles) await writeReplayGraph(captured, stagingRoot);
-    result = await commitExport({
+    result = await commitExport(captured, {
       output: options.output,
       force: options.force,
       requireComplete: options.requireComplete,
-      trajectory: mapped.trajectory,
-      receipt,
-      mediaFiles: mapped.mediaFiles,
       signal: options.command?.signal,
+      retainAt: options.keepSourceBundles ? stagingRoot : undefined,
+      legacyMigration,
     });
     if (options.keepSourceBundles) result.sourceBundleRoot = stagingRoot;
   } catch (error) {
@@ -203,22 +197,10 @@ export async function convertOpenClawBundles(options: {
   signal?: AbortSignal;
 }): Promise<ExportResult> {
   const captured = await loadCapturedFamilyFromGraph(options.graph, options.bundleRoot);
-  const family = normalizeFamily(captured);
-  const mapped = await mapFamilyToAtif(family);
-  const receipt = buildReceipt({
-    family,
-    trajectory: mapped.trajectory,
-    diagnostics: mapped.diagnostics,
-    nodeMetrics: mapped.nodeMetrics,
-    nodeUsage: mapped.nodeUsage,
-  });
-  return commitExport({
+  return commitExport(captured, {
     output: options.output,
     force: options.force,
     requireComplete: options.requireComplete,
-    trajectory: mapped.trajectory,
-    receipt,
-    mediaFiles: mapped.mediaFiles,
     signal: options.signal,
   });
 }

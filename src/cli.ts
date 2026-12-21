@@ -165,17 +165,17 @@ export async function runCli(args: readonly string[]): Promise<number> {
       output,
       requireComplete: parsed.flags.has("require-complete"),
       force: parsed.flags.has("force"),
-      signal: controller.signal,
     };
     const result =
       parsed.command === "convert"
         ? await convertOpenClawBundles({
             ...shared,
+            signal: controller.signal,
             graph: required(parsed.values, "graph"),
             bundleRoot: required(parsed.values, "bundle-root"),
           })
         : await exportOpenClawFamily({
-            output,
+            ...shared,
             executable: parsed.values.get("openclaw") ?? "openclaw",
             sessionKey: parsed.values.get("session-key"),
             sessionId: parsed.values.get("session-id"),
@@ -184,8 +184,6 @@ export async function runCli(args: readonly string[]): Promise<number> {
             retries: boundedInteger(parsed.values, "retries", 1),
             maxNodes: boundedInteger(parsed.values, "max-nodes", 1),
             maxDepth: boundedInteger(parsed.values, "max-depth", 0),
-            requireComplete: parsed.flags.has("require-complete"),
-            force: parsed.flags.has("force"),
             keepSourceBundles: parsed.flags.has("keep-source-bundles"),
             migrateCopy: parsed.flags.has("migrate-copy"),
             legacyStateDir: parsed.values.get("legacy-state-dir"),
