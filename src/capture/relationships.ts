@@ -4,46 +4,26 @@ import type { OpenClawBundleV1, SessionListingRow, TrajectoryEvent } from "../mo
 import type { RelationshipEvidence, RelationshipKind, SpawnEvidence } from "../models/family.js";
 import { compareCodeUnits } from "../ordering.js";
 
-const CHILD_FIELD_NAMES = new Set(["childSessionKey", "sessionKey"]);
-
-function collectStructuredChildKeys(
+function collectSpawnFields(
   value: unknown,
-  fieldName?: string,
-  found = new Set<string>(),
-): Set<string> {
-  if (fieldName && CHILD_FIELD_NAMES.has(fieldName)) {
-    const candidate = readNonBlankString(value);
-    if (candidate) found.add(candidate);
-  }
+  children: Set<string>,
+  runIds: Set<string>,
+  field?: string,
+): void {
   if (Array.isArray(value)) {
-    for (const item of value) collectStructuredChildKeys(item, fieldName, found);
-    return found;
+    for (const item of value) collectSpawnFields(item, children, runIds, field);
+    return;
   }
   const record = asRecord(value);
   if (record) {
-    for (const [key, item] of Object.entries(record)) collectStructuredChildKeys(item, key, found);
+    for (const [key, item] of Object.entries(record))
+      collectSpawnFields(item, children, runIds, key);
+    return;
   }
-  return found;
-}
-
-function collectStructuredRunIds(
-  value: unknown,
-  fieldName?: string,
-  found = new Set<string>(),
-): Set<string> {
-  if (fieldName === "runId") {
-    const candidate = readNonBlankString(value);
-    if (candidate) found.add(candidate);
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectStructuredRunIds(item, fieldName, found);
-    return found;
-  }
-  const record = asRecord(value);
-  if (record) {
-    for (const [key, item] of Object.entries(record)) collectStructuredRunIds(item, key, found);
-  }
-  return found;
+  const text = readNonBlankString(value);
+  if (!text) return;
+  if (field === "runId") runIds.add(text);
+  if (field === "childSessionKey" || field === "sessionKey") children.add(text);
 }
 
 function parseExactJsonText(value: unknown): unknown {
@@ -58,7 +38,8 @@ function parseExactJsonText(value: unknown): unknown {
 }
 
 function toolResultPayload(message: Record<string, unknown>): unknown[] {
-  const values: unknown[] = [message, message.details, parseExactJsonText(message.content)];
+  const values: unknown[] = [message];
+  if (typeof message.content === "string") values.push(parseExactJsonText(message.content));
   if (Array.isArray(message.content)) {
     for (const part of message.content) {
       const record = asRecord(part);
@@ -124,10 +105,7 @@ export function extractSpawnEvidence(events: readonly TrajectoryEvent[]): SpawnE
     if (payloads.some(hasFailureMarker)) continue;
     const children = new Set<string>();
     const runIds = new Set<string>();
-    for (const payload of payloads) {
-      collectStructuredChildKeys(payload, undefined, children);
-      collectStructuredRunIds(payload, undefined, runIds);
-    }
+    for (const payload of payloads) collectSpawnFields(payload, children, runIds);
     const runId = runIds.size === 1 ? [...runIds][0] : undefined;
     for (const childSessionKey of children) {
       evidence.push({

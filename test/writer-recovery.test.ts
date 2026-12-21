@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { writeAtomicDirectory, writeAtomicFile } from "../src/writer.js";
+import { writeAtomicDirectory } from "../src/writer.js";
 
 async function legacyFixture(phase: "before" | "backup" | "committed") {
   const root = await realpath(await mkdtemp(join(tmpdir(), "openclaw-atif-v1-recovery-")));
@@ -80,12 +80,12 @@ describe("v0.1.1 trailing-slash journal recovery", () => {
     },
   );
 
-  it("recovers a legacy directory before rejecting a file writer", async () => {
+  it("recovers a legacy directory before rejecting conflicting content", async () => {
     const fixture = await legacyFixture("backup");
     try {
-      await expect(writeAtomicFile(fixture.destination, "file")).rejects.toThrow(
-        "different content",
-      );
+      await expect(
+        writeAtomicDirectory(fixture.destination, new Map([["a.json", "new"]])),
+      ).rejects.toThrow("different content");
       expect(await readFile(join(fixture.destination, "a.json"), "utf8")).toBe("old");
     } finally {
       await rm(fixture.root, { recursive: true, force: true });

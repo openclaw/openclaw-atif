@@ -65,7 +65,7 @@ export const bundleManifestSchema = z
   })
   .loose();
 
-export type BundleManifest = z.infer<typeof bundleManifestSchema>;
+type BundleManifest = z.infer<typeof bundleManifestSchema>;
 
 export interface OpenClawBundleV1 {
   directory: string;

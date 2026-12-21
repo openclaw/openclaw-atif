@@ -3,29 +3,18 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { asRecord, readNonBlankString } from "../json.js";
-import type {
-  BundleGraphManifest,
-  CapturedFamily,
-  RelationshipEvidence,
-  RelationshipKind,
-  SourceNode,
+import {
+  type BundleGraphManifest,
+  type CapturedFamily,
+  type RelationshipEvidence,
+  relationshipKinds,
+  type SourceNode,
 } from "../models/family.js";
 import { loadOpenClawBundle } from "../openclaw/bundle-v1.js";
 import { stableCompactStringify } from "../stable-json.js";
 import { DEFAULT_PROFILE } from "../version.js";
 import { SpawnEvidenceIndex, spawnMatchesBundle } from "./relationships.js";
 import { restoreCaptureEvidence } from "./replay.js";
-
-const RELATIONSHIP_KINDS = new Set<RelationshipKind>([
-  "native-subagent",
-  "acp-child",
-  "visible-child",
-  "fork",
-  "rotation",
-  "cron",
-  "adopted",
-  "unknown-child",
-]);
 
 export function parseBundleGraph(value: unknown): BundleGraphManifest {
   const record = asRecord(value);
@@ -40,12 +29,11 @@ export function parseBundleGraph(value: unknown): BundleGraphManifest {
     const sessionKey = readNonBlankString(node?.sessionKey);
     const bundleDir = readNonBlankString(node?.bundleDir);
     const parentKey = readNonBlankString(node?.parentKey);
-    const relationshipKind = readNonBlankString(node?.relationshipKind) as
-      | RelationshipKind
-      | undefined;
+    const kind = readNonBlankString(node?.relationshipKind);
+    const relationshipKind = relationshipKinds.find((value) => value === kind);
     const toolCallId = readNonBlankString(node?.toolCallId);
     if (!sessionKey || !bundleDir) throw new Error(`Bundle graph node ${String(index)} is invalid`);
-    if (relationshipKind && !RELATIONSHIP_KINDS.has(relationshipKind))
+    if (kind && !relationshipKind)
       throw new Error(`Bundle graph node ${String(index)} has invalid relationshipKind`);
     return {
       sessionKey,

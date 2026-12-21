@@ -3,11 +3,8 @@ import { createHash } from "node:crypto";
 import { chmod, cp, lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { asRecord } from "../json.js";
-import {
-  type OpenClawCapability,
-  parseStructuredOutput,
-  probeOpenClaw,
-} from "../openclaw/capabilities.js";
+import { type OpenClawCapability, probeOpenClaw } from "../openclaw/capabilities.js";
+import { parseFinalJsonObject } from "../openclaw/json-output.js";
 import { type CommandOptions, runOpenClaw } from "../openclaw/process.js";
 import { compareCodeUnits } from "../ordering.js";
 import { stableCompactStringify } from "../stable-json.js";
@@ -61,7 +58,7 @@ function validateMigrationReport(
   destination: string,
   targets: Map<string, string>,
 ): void {
-  const report = parseStructuredOutput(output);
+  const report = parseFinalJsonObject(output);
   const totals = asRecord(report.totals);
   if (
     report.mode !== mode ||
@@ -100,7 +97,6 @@ export async function prepareLegacyMigrationCopy(params: {
   command?: CommandOptions;
 }): Promise<{
   stateDir: string;
-  cleanupRoot: string;
   command: CommandOptions;
   capability: OpenClawCapability;
   receipt: LegacyMigrationReceipt;
@@ -139,7 +135,7 @@ export async function prepareLegacyMigrationCopy(params: {
   if (!capability.trajectoryExport)
     throw new Error("Migration OpenClaw executable does not support public trajectory export");
   const commands: LegacyMigrationReceipt["commands"] = [];
-  const validated = parseStructuredOutput(
+  const validated = parseFinalJsonObject(
     (await runOpenClaw(capability.executable, ["config", "validate", "--json"], commandOptions))
       .stdout,
   );
@@ -165,7 +161,7 @@ export async function prepareLegacyMigrationCopy(params: {
       evidenceSha256: digest(stableCompactStringify({ mode, status: "succeeded" })),
     });
   }
-  const listing = parseStructuredOutput(
+  const listing = parseFinalJsonObject(
     (
       await runOpenClaw(
         capability.executable,
@@ -189,7 +185,6 @@ export async function prepareLegacyMigrationCopy(params: {
   if (before !== after) throw new Error("Legacy source state changed during migration-on-copy");
   return {
     stateDir: destination,
-    cleanupRoot,
     command: commandOptions,
     capability,
     receipt: { sourceFingerprintBefore: before, sourceFingerprintAfter: after, commands },

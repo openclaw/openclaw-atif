@@ -156,81 +156,52 @@ describe("mapFamilyToAtif", () => {
     expect(reference?.extra?.relationship_kind).toBe("acp-child");
   });
 
-  it("keeps orphan tool results source-less", async () => {
-    const root = await mkdtemp(join(tmpdir(), "openclaw-atif-orphan-"));
-    const events = [
-      event({
-        seq: 1,
-        source: "transcript",
-        type: "tool.result",
-        sessionId: "session",
-        entryId: "orphan",
-        data: {
-          message: {
-            role: "toolResult",
-            toolCallId: "missing",
-            toolName: "read",
-            content: "result",
-          },
-        },
-      }),
-    ];
+  async function singleMessage(type: string, message: Record<string, unknown>) {
+    const root = await mkdtemp(join(tmpdir(), "openclaw-atif-message-"));
+    const sessionKey = "agent:main:main";
+    const sessionId = "session";
     await writeBundle({
       root,
       name: "bundle",
-      sessionId: "session",
-      sessionKey: "agent:main:main",
-      events,
+      sessionId,
+      sessionKey,
+      events: [
+        event({
+          seq: 1,
+          source: "transcript",
+          type,
+          sessionId,
+          entryId: "entry",
+          data: { message },
+        }),
+      ],
     });
     const graphPath = join(root, "graph.json");
     await writeFile(
       graphPath,
       JSON.stringify({
         schema: "openclaw-atif-bundle-graph-v1",
-        rootKey: "agent:main:main",
+        rootKey: sessionKey,
         openclawVersion: "test",
-        nodes: [{ sessionKey: "agent:main:main", bundleDir: "bundle" }],
+        nodes: [{ sessionKey, bundleDir: "bundle" }],
       }),
     );
-    const result = await mapFamilyToAtif(
-      normalizeFamily(await loadCapturedFamilyFromGraph(graphPath, root)),
-    );
+    return mapFamilyToAtif(normalizeFamily(await loadCapturedFamilyFromGraph(graphPath, root)));
+  }
+
+  it("keeps orphan tool results source-less", async () => {
+    const result = await singleMessage("tool.result", {
+      role: "toolResult",
+      toolCallId: "missing",
+      toolName: "read",
+      content: "result",
+    });
     expect(result.trajectory.steps[0]?.observation?.results[0]?.source_call_id).toBeNull();
     expect(result.diagnostics.some((item) => item.code === "orphan-tool-result")).toBe(true);
   });
 
   it("does not invent prose for empty content", async () => {
-    const root = await mkdtemp(join(tmpdir(), "openclaw-atif-empty-"));
-    const events = [
-      event({
-        seq: 1,
-        source: "transcript",
-        type: "user.message",
-        sessionId: "session",
-        entryId: "u",
-        data: { message: { role: "user", content: [] } },
-      }),
-    ];
-    await writeBundle({
-      root,
-      name: "bundle",
-      sessionId: "session",
-      sessionKey: "agent:main:main",
-      events,
-    });
-    const graphPath = join(root, "graph.json");
-    await writeFile(
-      graphPath,
-      JSON.stringify({
-        schema: "openclaw-atif-bundle-graph-v1",
-        rootKey: "agent:main:main",
-        openclawVersion: "test",
-        nodes: [{ sessionKey: "agent:main:main", bundleDir: "bundle" }],
-      }),
-    );
-    const result = await mapFamilyToAtif(
-      normalizeFamily(await loadCapturedFamilyFromGraph(graphPath, root)),
-    );
+    const result = await singleMessage("user.message", { role: "user", content: [] });
     expect(result.trajectory.steps[0]?.message).toBe("");
   });
 });

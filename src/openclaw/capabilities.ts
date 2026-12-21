@@ -1,4 +1,3 @@
-import { parseFinalJsonObject } from "./json-output.js";
 import { type CommandOptions, resolveExecutable, runOpenClaw } from "./process.js";
 
 export interface OpenClawCapability {
@@ -40,8 +39,4 @@ export async function probeOpenClaw(
     version,
     trajectoryExport,
   };
-}
-
-export function parseStructuredOutput(output: string): Record<string, unknown> {
-  return parseFinalJsonObject(output);
 }

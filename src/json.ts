@@ -1,5 +1,5 @@
 /* eslint-disable complexity -- Recursive JSON conversion has explicit type branches. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 
 export interface JsonObject {
   [key: string]: JsonValue;
@@ -40,15 +40,14 @@ export function readString(value: unknown): string | undefined {
 
 export function readNonBlankString(value: unknown): string | undefined {
   const text = readString(value)?.trim();
-  if (!text) return undefined;
-  return text;
+  return text === "" ? undefined : text;
 }
 
 export function readFiniteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-export function toJsonValue(value: unknown): JsonValue | undefined {
+function toJsonValue(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   if (Array.isArray(value)) {

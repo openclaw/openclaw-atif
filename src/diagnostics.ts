@@ -1,7 +1,5 @@
 import { compareCodeUnits } from "./ordering.js";
 
-export type CompletenessStatus = "complete" | "partial";
-
 export interface Diagnostic {
   code: string;
   message: string;
@@ -23,10 +21,5 @@ export function deduplicateDiagnostics(values: readonly Diagnostic[]): Diagnosti
       entries.set(key, { ...value });
     }
   }
-  return [...entries.values()].sort((left, right) =>
-    compareCodeUnits(
-      [left.code, left.nodeKey ?? "", left.eventId ?? "", left.message].join("\u0000"),
-      [right.code, right.nodeKey ?? "", right.eventId ?? "", right.message].join("\u0000"),
-    ),
-  );
+  return [...entries].sort(([a], [b]) => compareCodeUnits(a, b)).map(([, value]) => value);
 }

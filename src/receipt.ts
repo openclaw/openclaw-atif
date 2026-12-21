@@ -4,7 +4,7 @@ import { accountingEvidence, type NodeUsageSummary } from "./accounting.js";
 import type { AtifFinalMetrics, AtifTrajectory } from "./atif/schema.js";
 import { type Diagnostic, deduplicateDiagnostics } from "./diagnostics.js";
 import type { LegacyMigrationReceipt } from "./legacy/migrate-copy.js";
-import type { SessionFamilySnapshot } from "./models/family.js";
+import { isEmbedded, type SessionFamilySnapshot } from "./models/family.js";
 import type { ExportReceipt, MetricTotals } from "./models/receipt.js";
 import { compareCodeUnits } from "./ordering.js";
 import { stableStringify } from "./stable-json.js";
@@ -29,7 +29,7 @@ export function buildReceipt(params: {
   trajectory: AtifTrajectory;
   diagnostics: readonly Diagnostic[];
   nodeMetrics: ReadonlyMap<string, AtifFinalMetrics>;
-  nodeUsage?: ReadonlyMap<string, NodeUsageSummary>;
+  nodeUsage: ReadonlyMap<string, NodeUsageSummary>;
   legacyMigration?: LegacyMigrationReceipt;
 }): ExportReceipt {
   const root = params.family.nodes.get(params.family.rootKey);
@@ -83,14 +83,14 @@ export function buildReceipt(params: {
       kind: relationship.kind,
       listing: relationship.listing,
       ...(relationship.spawn ? { toolCallId: relationship.spawn.toolCallId } : {}),
-      referenceStatus: ["native-subagent", "acp-child"].includes(relationship.kind)
+      referenceStatus: isEmbedded(relationship.kind)
         ? relationship.spawn?.eventId && params.family.nodes.has(relationship.childKey)
           ? "resolved"
           : "unresolved"
         : "not-applicable",
     })),
     familyMetrics,
-    ...(params.nodeUsage ? { accounting: accountingEvidence(params.nodeUsage) } : {}),
+    accounting: accountingEvidence(params.nodeUsage),
     diagnostics,
     ...(params.legacyMigration ? { legacyMigration: params.legacyMigration } : {}),
     validation: {

@@ -158,70 +158,6 @@ function sha256(content: OutputContent): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-export async function writeAtomicFile(
-  destination: string,
-  content: string,
-  force = false,
-  signal?: AbortSignal,
-): Promise<WriteResult> {
-  throwIfAborted(signal);
-  return withOutputLock(destination, async (canonical) => ({
-    ...(await writeLockedFile(canonical, content, force, signal)),
-    path: destination,
-  }));
-}
-
-async function writeLockedFile(
-  destination: string,
-  content: string,
-  force: boolean,
-  signal?: AbortSignal,
-): Promise<WriteResult> {
-  const parent = dirname(destination);
-  await recoverDirectory(destination);
-  const digest = sha256(content);
-  if (await exists(destination)) {
-    const details = await lstat(destination);
-    if (!details.isFile() || details.isSymbolicLink()) throw new OutputConflictError(destination);
-    const current = await readFile(destination, "utf8");
-    if (current === content) {
-      await chmod(destination, 0o600);
-      return { path: destination, sha256: digest, idempotent: true };
-    }
-    if (!force) throw new OutputConflictError(destination);
-  }
-
-  const temporary = join(parent, `.${basename(destination)}.openclaw-atif-${randomUUID()}.tmp`);
-  let committed = false;
-  try {
-    await writeFreshFile(temporary, content);
-    throwIfAborted(signal);
-    if (force) {
-      if (await exists(destination)) {
-        const details = await lstat(destination);
-        if (!details.isFile() || details.isSymbolicLink())
-          throw new OutputConflictError(destination);
-      }
-      await rename(temporary, destination);
-    } else {
-      // A hard link commits without replacing even a non-cooperating writer's file.
-      try {
-        await link(temporary, destination);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST")
-          throw new OutputConflictError(destination);
-        throw error;
-      }
-      await rm(temporary);
-    }
-    committed = true;
-    await syncDirectory(parent);
-    return { path: destination, sha256: digest, idempotent: false };
-  } finally {
-    if (!committed && (await exists(temporary))) await rm(temporary, { force: true });
-  }
-}
-
 function validOutputName(name: string): boolean {
   if (/^media\/[0-9a-f]{64}\.[a-z0-9]+$/.test(name)) return true;
   return (
@@ -242,10 +178,6 @@ function validateOutputNames(files: ReadonlyMap<string, OutputContent>): void {
       );
     }
   }
-}
-
-function fileHashes(files: ReadonlyMap<string, OutputContent>): Record<string, string> {
-  return Object.fromEntries([...files].map(([name, content]) => [name, sha256(content)]));
 }
 
 async function secureExistingDirectory(
@@ -459,25 +391,23 @@ async function recoverDirectory(destination: string): Promise<void> {
 
 async function beginDirectoryTransaction(
   destination: string,
+  id: string,
   stage: string,
-  files: ReadonlyMap<string, OutputContent>,
+  files: Record<string, string>,
 ): Promise<DirectoryTransaction> {
-  const id = /\.openclaw-atif-([0-9a-f-]{36})\.tmp$/.exec(basename(stage))?.[1];
-  if (!id) throw new Error(`Invalid openclaw-atif staging path: ${stage}`);
   const transaction: DirectoryTransaction = {
     schema: "openclaw-atif-directory-transaction-v1",
     id,
     destination,
     backup: join(dirname(destination), `.${basename(destination)}.openclaw-atif-${id}.backup`),
     stage,
-    files: fileHashes(files),
+    files,
   };
   await writeFreshFile(transactionPath(destination), `${JSON.stringify(transaction)}\n`);
   await syncDirectory(dirname(destination));
   return transaction;
 }
 
-// The transaction keeps recovery, replacement, and cleanup in one ordered operation.
 export async function writeAtomicDirectory(
   destination: string,
   files: ReadonlyMap<string, OutputContent>,
@@ -503,13 +433,17 @@ async function writeLockedDirectory(
   const parent = dirname(destination);
   await recoverDirectory(destination);
 
-  if (await directoryMatchesHashes(destination, fileHashes(files))) {
-    await secureExistingDirectory(destination, files);
-    return [...files].map(([name, content]) => ({
+  const digests = [...files].map(([name, content]) => [name, sha256(content)] as const);
+  const hashes = Object.fromEntries(digests);
+  const writes = (idempotent: boolean) =>
+    digests.map(([name, digest]) => ({
       path: join(destination, name),
-      sha256: sha256(content),
-      idempotent: true,
+      sha256: digest,
+      idempotent,
     }));
+  if (await directoryMatchesHashes(destination, hashes)) {
+    await secureExistingDirectory(destination, files);
+    return writes(true);
   }
   if ((await exists(destination)) && !force) throw new OutputConflictError(destination);
 
@@ -531,16 +465,12 @@ async function writeLockedDirectory(
     throwIfAborted(signal);
 
     if (await exists(destination)) {
-      if (await directoryMatchesHashes(destination, fileHashes(files))) {
+      if (await directoryMatchesHashes(destination, hashes)) {
         await secureExistingDirectory(destination, files);
-        return [...files].map(([name, content]) => ({
-          path: join(destination, name),
-          sha256: sha256(content),
-          idempotent: true,
-        }));
+        return writes(true);
       }
       if (!force) throw new OutputConflictError(destination);
-      transaction = await beginDirectoryTransaction(destination, stage, files);
+      transaction = await beginDirectoryTransaction(destination, id, stage, hashes);
       await rename(destination, transaction.backup);
     }
     try {
@@ -561,11 +491,7 @@ async function writeLockedDirectory(
       await rm(transactionPath(destination), { force: true });
       await syncDirectory(parent);
     }
-    return [...files].map(([name, content]) => ({
-      path: join(destination, name),
-      sha256: sha256(content),
-      idempotent: false,
-    }));
+    return writes(false);
   } finally {
     if (!stageCommitted && (await exists(stage))) await rm(stage, { recursive: true, force: true });
     if (transaction && (await exists(transactionPath(destination)))) {

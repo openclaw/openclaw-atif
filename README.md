@@ -66,7 +66,7 @@ coverage, execution success, or task reward.
 
 `export --keep-source-bundles` retains a private source directory and returns its
 canonical path as `sourceBundleRoot`, including when the temporary directory is
-reached through a filesystem alias. It now includes `graph.json`, public bundle hashes,
+reached through a filesystem alias. It includes `graph.json`, public bundle hashes,
 listing evidence, capture diagnostics, and stability. Copy the entire directory
 to the chosen private archive before deleting the environment. Replay it with:
 
@@ -177,7 +177,7 @@ OpenClaw trajectory bundles are redacted support artifacts. They can omit inacti
 
 OpenClaw ATIF keeps these limits in the receipt. It does not upload trajectories or recover removed values.
 
-A child session is linked to a parent tool result only when the public source contains an exact structured `sessions_spawn` relationship. Listing-only descendants can still be included, but the export is marked partial.
+A child session is linked to a parent tool result only when the public source contains an exact structured `sessions_spawn` relationship. Listing-only subagents can still be included, but the export is marked partial. Forks, visible children, rotations and other non-subagent relationships appear in the receipt. Their conversations and media stay out of the exported trajectory. Use `--keep-source-bundles` to retain their public bundles privately.
 
 ## Library
 

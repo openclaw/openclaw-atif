@@ -15,24 +15,35 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { OutputConflictError, writeAtomicDirectory, writeAtomicFile } from "../src/writer.js";
+import { OutputConflictError, writeAtomicDirectory } from "../src/writer.js";
 
 function digest(content: string): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
 describe("atomic writer", () => {
-  it("writes owner-only files and supports idempotent reruns", async () => {
+  it("reports hashes in request order on commit, retry and replacement", async () => {
     const root = await mkdtemp(join(tmpdir(), "openclaw-atif-writer-"));
-    const path = join(root, "nested", "trajectory.json");
-    const first = await writeAtomicFile(path, "one\n");
-    await chmod(path, 0o644);
-    const second = await writeAtomicFile(path, "one\n");
-    expect(first.idempotent).toBe(false);
-    expect(second.idempotent).toBe(true);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(root, "nested"))).mode & 0o777).toBe(0o700);
-    expect(await readdir(join(root, "nested"))).toEqual(["trajectory.json"]);
+    const path = join(root, "output");
+    try {
+      for (const [value, retry, force] of [
+        ["old", false, false],
+        ["old", true, false],
+        ["new", false, true],
+      ] as const) {
+        const files = new Map([
+          ["z.json", value],
+          ["a.json", "same"],
+        ]);
+        expect(await writeAtomicDirectory(path, files, force)).toEqual([
+          { path: join(path, "z.json"), sha256: digest(value), idempotent: retry },
+          { path: join(path, "a.json"), sha256: digest("same"), idempotent: retry },
+        ]);
+        expect(await readFile(join(path, "z.json"), "utf8")).toBe(value);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("restores private modes and rejects symlinks on idempotent directory writes", async () => {
@@ -59,15 +70,6 @@ describe("atomic writer", () => {
     await rm(path, { recursive: true, force: true });
     await symlink(externalDirectory, path);
     await expect(writeAtomicDirectory(path, files)).rejects.toBeInstanceOf(OutputConflictError);
-  });
-
-  it("refuses conflicts and replaces only when forced", async () => {
-    const root = await mkdtemp(join(tmpdir(), "openclaw-atif-writer-"));
-    const path = join(root, "trajectory.json");
-    await writeAtomicFile(path, "one\n");
-    await expect(writeAtomicFile(path, "two\n")).rejects.toBeInstanceOf(OutputConflictError);
-    await writeAtomicFile(path, "two\n", true);
-    expect(await readFile(path, "utf8")).toBe("two\n");
   });
 
   it("commits all-leaf output as a complete directory and recovers a verified backup", async () => {
@@ -244,7 +246,9 @@ describe("atomic writer", () => {
     const path = join(root, "trajectory.json");
     const controller = new AbortController();
     controller.abort();
-    await expect(writeAtomicFile(path, "data\n", false, controller.signal)).rejects.toMatchObject({
+    await expect(
+      writeAtomicDirectory(path, new Map([["a.json", "data"]]), false, controller.signal),
+    ).rejects.toMatchObject({
       name: "AbortError",
     });
     await expect(access(path)).rejects.toBeDefined();
@@ -253,7 +257,8 @@ describe("atomic writer", () => {
   it("does not weaken an existing parent directory", async () => {
     const root = await mkdtemp(join(tmpdir(), "openclaw-atif-writer-"));
     await chmod(root, 0o755);
-    await writeAtomicFile(join(root, "trajectory.json"), "data\n");
+    await writeAtomicDirectory(join(root, "nested", "output"), new Map([["a.json", "data"]]));
+    expect((await stat(join(root, "nested"))).mode & 0o777).toBe(0o700);
     expect((await stat(root)).mode & 0o777).toBe(0o755);
   });
 });

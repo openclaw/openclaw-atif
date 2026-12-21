@@ -17,11 +17,7 @@ import {
   toJsonObject,
 } from "../json.js";
 import type { TrajectoryEvent } from "../models/bundle-v1.js";
-import type {
-  NormalizedNode,
-  RelationshipEvidence,
-  SessionFamilySnapshot,
-} from "../models/family.js";
+import { isEmbedded, type NormalizedNode, type SessionFamilySnapshot } from "../models/family.js";
 import { classifyRuntimeEvent } from "../models/runtime-events.js";
 import { compareCodeUnits } from "../ordering.js";
 import { ATIF_VERSION } from "../version.js";
@@ -34,6 +30,7 @@ import {
   type AtifMetrics,
   type AtifObservationResult,
   type AtifStep,
+  type AtifSubagentRef,
   type AtifToolCall,
   type AtifTrajectory,
   validateAtifTrajectory,
@@ -89,6 +86,7 @@ async function contentParts(
           nodeKey,
           eventId,
         });
+      continue;
     }
     const kind = mediaKind(type);
     if (kind) {
@@ -101,12 +99,7 @@ async function contentParts(
         eventId,
       );
       if (part) parts.push(part);
-    }
-    if (
-      type !== "text" &&
-      !kind &&
-      !["reasoning", "thinking", "analysis", "toolcall", "tool_call"].includes(type)
-    ) {
+    } else if (!["reasoning", "thinking", "analysis", "toolcall", "tool_call"].includes(type)) {
       diagnostics.push({
         code: "content-block-unsupported",
         message: `The ${type} content block was omitted`,
@@ -216,16 +209,14 @@ function callsByAssistantEntry(
   return values;
 }
 
-function modelName(message: Record<string, unknown>): string | undefined {
-  const model = readNonBlankString(message.model);
-  const provider = readNonBlankString(message.provider);
+function modelName(model: string | undefined, provider: string | undefined): string | undefined {
   if (!model) return undefined;
   return provider && !model.includes("/") ? `${provider}/${model}` : model;
 }
 
-function timestamp(event: TrajectoryEvent): string | undefined {
+function timestamp(event: TrajectoryEvent): { timestamp?: string } {
   const date = new Date(event.ts);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  return Number.isNaN(date.getTime()) ? {} : { timestamp: date.toISOString() };
 }
 
 function pushStep(state: StepState, step: Omit<AtifStep, "step_id">): AtifStep {
@@ -254,14 +245,16 @@ async function messageStep(
     pushStep(state, {
       source: "user",
       message: await contentParts(message.content, state, node, event.entryId),
-      ...(timestamp(event) ? { timestamp: timestamp(event) } : {}),
+      ...timestamp(event),
       extra: { openclaw: { entry_id: event.entryId ?? null, event_type: event.type } },
     });
     return;
   }
-  if (event.type !== "assistant.message") return;
   const toolCalls = event.entryId ? calls.get(event.entryId) : undefined;
-  const stepModel = modelName(message) ?? state.modelName;
+  const stepModel =
+    modelName(readNonBlankString(message.model), readNonBlankString(message.provider)) ??
+    state.modelName;
+  const reasoning = reasoningContent(message.content);
   const usage = asRecord(message.usage) ?? {};
   const usageUnavailable = usageIsUnavailable(usage);
   state.usage.push({ model: stepModel ?? null, usage });
@@ -273,12 +266,10 @@ async function messageStep(
   const step = pushStep(state, {
     source: "agent",
     message: await contentParts(message.content, state, node, event.entryId),
-    ...(timestamp(event) ? { timestamp: timestamp(event) } : {}),
+    ...timestamp(event),
     ...(stepModel ? { model_name: stepModel } : {}),
     ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-    ...(reasoningContent(message.content)
-      ? { reasoning_content: reasoningContent(message.content) }
-      : {}),
+    ...(reasoning ? { reasoning_content: reasoning } : {}),
     ...(toolCalls && toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
     ...(metrics ? { metrics } : {}),
     // Transcript assistant entries can be local mirrors, not model calls.
@@ -304,16 +295,6 @@ async function messageStep(
   }
 }
 
-async function resultContent(
-  message: Record<string, unknown>,
-  state: StepState,
-  node: NormalizedNode,
-  event: TrajectoryEvent,
-): Promise<string | AtifContentPart[] | null> {
-  const content = await contentParts(message.content, state, node, event.entryId);
-  return Array.isArray(content) || content !== "" ? content : null;
-}
-
 function spawnResultKey(callId: string, eventId: string): string {
   return `${callId}\u0000${eventId}`;
 }
@@ -322,7 +303,7 @@ async function resultStep(
   event: TrajectoryEvent,
   node: NormalizedNode,
   state: StepState,
-  refsByCall: ReadonlyMap<string, AtifSubagentRefLike[]>,
+  refsByCall: ReadonlyMap<string, AtifSubagentRef[]>,
 ): Promise<void> {
   const message = asRecord(event.data?.message);
   if (!message) return;
@@ -330,7 +311,7 @@ async function resultStep(
   const owner = callId ? state.ownerByCallId.get(callId) : undefined;
   const result: AtifObservationResult = {
     source_call_id: owner && callId ? callId : null,
-    content: await resultContent(message, state, node, event),
+    content: (await contentParts(message.content, state, node, event.entryId)) || null,
     extra: {
       openclaw: {
         entry_id: event.entryId ?? null,
@@ -356,18 +337,11 @@ async function resultStep(
   pushStep(state, {
     source: "system",
     message: "",
-    ...(timestamp(event) ? { timestamp: timestamp(event) } : {}),
+    ...timestamp(event),
     observation: { results: [result] },
     extra: { openclaw: { event_type: "tool.result", orphan: true } },
   });
 }
-
-type AtifSubagentRefLike = {
-  trajectory_id?: string;
-  session_id?: string;
-  trajectory_path?: string;
-  extra?: JsonObject;
-};
 
 async function contextStep(
   event: TrajectoryEvent,
@@ -385,7 +359,7 @@ async function contextStep(
   pushStep(state, {
     source: "system",
     message,
-    ...(timestamp(event) ? { timestamp: timestamp(event) } : {}),
+    ...timestamp(event),
     extra: { openclaw: { event_type: event.type, entry_id: event.entryId ?? null, data } },
   });
 }
@@ -444,9 +418,7 @@ function agentForNode(node: NormalizedNode, version: string): AtifAgent {
   return {
     name: "openclaw",
     version: readNonBlankString(harness?.version) ?? version,
-    ...(model
-      ? { model_name: provider && !model.includes("/") ? `${provider}/${model}` : model }
-      : {}),
+    ...(model ? { model_name: modelName(model, provider) } : {}),
     ...(tools && tools.length > 0 ? { tool_definitions: tools } : {}),
     extra: {
       source_bundle: "openclaw-trajectory-v1",
@@ -457,14 +429,7 @@ function agentForNode(node: NormalizedNode, version: string): AtifAgent {
 }
 
 function finalMetrics(steps: readonly AtifStep[]): AtifFinalMetrics {
-  let prompt = 0;
-  let completion = 0;
-  let cached = 0;
-  let cost = 0;
-  let observedPrompt = false;
-  let observedCompletion = false;
-  let observedCached = false;
-  let observedCost = false;
+  const totals: AtifFinalMetrics = { total_steps: steps.length };
   let unpricedUsage = false;
   for (const step of steps) {
     if (
@@ -473,29 +438,20 @@ function finalMetrics(steps: readonly AtifStep[]): AtifFinalMetrics {
         ((step.metrics?.prompt_tokens ?? 0) > 0 || (step.metrics?.completion_tokens ?? 0) > 0))
     )
       unpricedUsage = true;
-    if (step.metrics?.prompt_tokens !== undefined) {
-      prompt += step.metrics.prompt_tokens;
-      observedPrompt = true;
-    }
-    if (step.metrics?.completion_tokens !== undefined) {
-      completion += step.metrics.completion_tokens;
-      observedCompletion = true;
-    }
-    if (step.metrics?.cached_tokens !== undefined) {
-      cached += step.metrics.cached_tokens;
-      observedCached = true;
-    }
-    if (step.metrics?.cost_usd !== undefined) {
-      cost += step.metrics.cost_usd;
-      observedCost = true;
-    }
+    const metrics = step.metrics;
+    if (metrics?.prompt_tokens !== undefined)
+      totals.total_prompt_tokens = (totals.total_prompt_tokens ?? 0) + metrics.prompt_tokens;
+    if (metrics?.completion_tokens !== undefined)
+      totals.total_completion_tokens =
+        (totals.total_completion_tokens ?? 0) + metrics.completion_tokens;
+    if (metrics?.cached_tokens !== undefined)
+      totals.total_cached_tokens = (totals.total_cached_tokens ?? 0) + metrics.cached_tokens;
+    if (metrics?.cost_usd !== undefined)
+      totals.total_cost_usd = (totals.total_cost_usd ?? 0) + metrics.cost_usd;
   }
+  if (unpricedUsage) delete totals.total_cost_usd;
   return {
-    total_steps: steps.length,
-    ...(observedPrompt ? { total_prompt_tokens: prompt } : {}),
-    ...(observedCompletion ? { total_completion_tokens: completion } : {}),
-    ...(observedCached ? { total_cached_tokens: cached } : {}),
-    ...(observedCost && !unpricedUsage ? { total_cost_usd: cost } : {}),
+    ...totals,
     extra: { scope: "own-trajectory-only", ...(unpricedUsage ? { cost_incomplete: true } : {}) },
   };
 }
@@ -522,25 +478,19 @@ async function buildNode(params: {
   if (params.visiting.has(params.node.key))
     throw new Error(`Session family contains a cycle at ${params.node.key}`);
   params.visiting.add(params.node.key);
-  const childPairs = params.node.childRelationships
-    .filter((relationship) => ["native-subagent", "acp-child"].includes(relationship.kind))
-    .map((relationship) => ({
-      relationship,
-      child: params.family.nodes.get(relationship.childKey),
-    }))
-    .filter(
-      (pair): pair is { relationship: RelationshipEvidence; child: NormalizedNode } =>
-        pair.child !== undefined,
-    )
-    .sort((left, right) => compareCodeUnits(left.child.key, right.child.key));
   const children: AtifTrajectory[] = [];
-  for (const { child } of childPairs) {
-    children.push(await buildNode({ ...params, node: child }));
+  const childTrajectoryByKey = new Map<string, AtifTrajectory>();
+  const childNodes = params.node.childRelationships
+    .filter((relationship) => isEmbedded(relationship.kind))
+    .map(({ childKey }) => params.family.nodes.get(childKey))
+    .filter((node) => node !== undefined)
+    .sort((left, right) => compareCodeUnits(left.key, right.key));
+  for (const child of childNodes) {
+    const trajectory = await buildNode({ ...params, node: child });
+    children.push(trajectory);
+    childTrajectoryByKey.set(child.key, trajectory);
   }
-  const childTrajectoryByKey = new Map(
-    childPairs.map((pair, index) => [pair.child.key, children[index]]),
-  );
-  const refsByCall = new Map<string, AtifSubagentRefLike[]>();
+  const refsByCall = new Map<string, AtifSubagentRef[]>();
   for (const relationship of params.node.childRelationships) {
     const child = childTrajectoryByKey.get(relationship.childKey);
     if (!relationship.spawn?.eventId || !child?.trajectory_id) continue;
@@ -572,14 +522,12 @@ async function buildNode(params: {
       const modelInfo = asRecord(event.data?.model);
       const model = readNonBlankString(modelInfo?.name);
       const provider = readNonBlankString(modelInfo?.provider);
-      if (model)
-        state.modelName = provider && !model.includes("/") ? `${provider}/${model}` : model;
+      if (model) state.modelName = modelName(model, provider);
     }
     if (event.source === "transcript" && event.type === "session.model_change") {
       const model = readNonBlankString(event.data?.modelId);
       const provider = readNonBlankString(event.data?.provider);
-      if (model)
-        state.modelName = provider && !model.includes("/") ? `${provider}/${model}` : model;
+      if (model) state.modelName = modelName(model, provider);
     }
     if (event.source === "transcript" && event.type === "session.thinking_level_change") {
       const effort = readNonBlankString(event.data?.thinkingLevel);
@@ -612,7 +560,7 @@ async function buildNode(params: {
   params.nodeMetrics.set(params.node.key, metrics);
   params.nodeUsage.set(params.node.key, summarizeUsage(state.usage));
   const otherRelationships = params.node.childRelationships.filter(
-    (relationship) => !["native-subagent", "acp-child"].includes(relationship.kind),
+    (relationship) => !isEmbedded(relationship.kind),
   );
   return {
     schema_version: ATIF_VERSION,
