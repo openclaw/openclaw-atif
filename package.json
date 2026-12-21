@@ -82,7 +82,7 @@
   },
   "overrides": {
     "fast-uri": "3.1.9",
-    "minimatch": "11.0.12",
-    "qs": "6.16.1"
+    "minimatch": "11.0.13",
+    "qs": "6.17.2"
   }
 }
