@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mark subagent exports partial when a spawn result lacks the entry ID needed to attach its reference. Strict exports now reject these unresolved links before writing output.
+
 - Refresh Node 24, CodeQL, Harbor validation, and the Minimatch and qs development overrides.
 
 - Give routine dependency updates a seven-day Dependabot cooldown.
