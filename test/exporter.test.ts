@@ -9,14 +9,14 @@ import {
 } from "../src/exporter.js";
 import { childEvents, rootEvents, writeBundle } from "./helpers.js";
 
-async function fixture(listingOnly = false) {
+async function fixture(listingOnly = false, events = rootEvents()) {
   const root = await mkdtemp(join(tmpdir(), "openclaw-atif-export-"));
   await writeBundle({
     root,
     name: "root",
     sessionId: "root-session",
     sessionKey: "agent:main:main",
-    events: rootEvents()
+    events: events
       .filter((item) => !listingOnly || item.type !== "tool.result")
       .map((item, index) => ({ ...item, seq: index + 1 })),
   });
@@ -106,6 +106,27 @@ describe("convertOpenClawBundles", () => {
       output: value.output,
     });
     expect(second.writes.every((write) => write.idempotent)).toBe(true);
+  });
+
+  it("rejects an unaddressable spawn result in strict mode even with a proven run ID", async () => {
+    const events = rootEvents();
+    for (const item of events) if (item.type === "tool.result") delete item.entryId;
+    const { root, graph, output } = await fixture(false, events);
+    const options = { bundleRoot: root, graph, output };
+    await expect(convertOpenClawBundles({ ...options, requireComplete: true })).rejects.toThrow(
+      "partial",
+    );
+    await expect(stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+    const result = await convertOpenClawBundles(options);
+    expect(result.status).toBe("partial");
+    expect(result.receipt.relationships[0]).toMatchObject({
+      referenceStatus: "unresolved",
+      toolCallId: "call-1",
+    });
+    expect(result.receipt.diagnostics.map(({ code }) => code)).toContain(
+      "subagent-reference-unresolved",
+    );
+    expect(result.trajectory.subagent_trajectories).toHaveLength(1);
   });
 
   it("writes partial output with unresolved relationship evidence", async () => {

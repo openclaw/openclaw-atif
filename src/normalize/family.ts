@@ -138,11 +138,12 @@ export function normalizeFamily(captured: CapturedFamily): SessionFamilySnapshot
           message: `ATIF-v1.8 has no recursive embedding contract for ${relationship.kind}`,
           nodeKey: key,
         });
-      } else if (!relationship.spawn) {
+      } else if (!relationship.spawn?.eventId) {
         diagnostics.push({
           code: "subagent-reference-unresolved",
-          message:
-            "Listing lineage proves a child, but no exact sessions_spawn tool result is available",
+          message: relationship.spawn
+            ? "The sessions_spawn result has no entry ID for its subagent reference"
+            : "Listing lineage proves a child, but no exact sessions_spawn tool result is available",
           nodeKey: key,
         });
       }
