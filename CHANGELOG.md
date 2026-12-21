@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh Node 24, CodeQL, Harbor validation, and the Minimatch and qs development overrides.
+
 - Give routine dependency updates a seven-day Dependabot cooldown.
 
 - Load and replay graphs with many sibling sessions faster by reading each parent’s spawn evidence once per graph.
