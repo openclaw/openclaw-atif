@@ -2,21 +2,22 @@
 
 ## Unreleased
 
+## 0.1.8 — 2026-12-21
+
+**Highlights:** Exports now flag unresolved subagent links and load large session families faster. Development tools use Minimatch 11.0.13, which includes the cache security fix.
+
+[npm 0.1.8](https://www.npmjs.com/package/@openclaw/openclaw-atif/v/0.1.8) · [tarball](https://registry.npmjs.org/@openclaw/openclaw-atif/-/openclaw-atif-0.1.8.tgz) · [integrity metadata](https://registry.npmjs.org/@openclaw%2Fopenclaw-atif/0.1.8) · [CI](https://github.com/openclaw/openclaw-atif/actions/workflows/ci.yml)
+
 - Mark subagent exports partial when a spawn result lacks the entry ID needed to attach its reference. Strict exports now reject these unresolved links before writing output.
-
-- Refresh Node 24, CodeQL, Harbor validation, and the Minimatch and qs development overrides.
-
-- Give routine dependency updates a seven-day Dependabot cooldown.
-
 - Load and replay graphs with many sibling sessions faster by reading each parent’s spawn evidence once per graph.
-
 - Shrink the npm download by omitting JavaScript and declaration maps that point to unpublished TypeScript files. The CLI, library types and exported trajectories are unchanged.
-
 - Patch the development-tooling Minimatch cache-weighting advisory with the 11.0.12 security override.
-
+- Refresh Node 24, CodeQL, Harbor validation, and the Minimatch and qs development overrides.
 - Refresh Biome, ESLint, TypeScript ESLint, Node 24 declarations, and setup-node while retaining the Node 24 and TypeScript 6 compatibility boundaries and security overrides. Thanks @dependabot! #67 #68
-
+- Give routine dependency updates a seven-day Dependabot cooldown.
 - Synchronize PR author guidance with core while retaining ATIF compatibility and privacy requirements.
+
+Thanks @vincentkoc for the smaller package, faster graph loading, and Dependabot cooldown (#72, #73, #74) and @dependabot for the Biome update (#75).
 
 ## 0.1.7 — 2026-12-05
 
