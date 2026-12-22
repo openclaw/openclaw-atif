@@ -42,6 +42,8 @@ openclaw-atif export \
   --output ./openclaw-trajectory
 ```
 
+Each option that takes a value requires at least one non-whitespace character. Spaces in nonblank paths are preserved. Session selectors, capture limits and migration options apply only to `export`. Use `convert` with `--graph` and `--bundle-root` to replay the root specified in the graph. Both commands reject options intended for the other command.
+
 The output directory contains:
 
 ```text

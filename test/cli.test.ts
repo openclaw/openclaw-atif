@@ -28,6 +28,53 @@ describe("CLI", () => {
     );
   });
 
+  it.each([
+    [
+      "export",
+      [
+        "session-key",
+        "session-id",
+        "openclaw",
+        "state-dir",
+        "profile",
+        "retries",
+        "max-nodes",
+        "max-depth",
+        "timeout-ms",
+        "legacy-state-dir",
+        "migration-openclaw",
+        "output",
+      ],
+    ],
+    ["convert", ["graph", "bundle-root", "output"]],
+  ] as const)(
+    "rejects missing and blank %s values before running the command",
+    (command, names) => {
+      for (const name of names) {
+        for (const suffix of [[], [""], ["  \t"], ["--force"]]) {
+          expect(() => parseCliArgs([command, `--${name}`, ...suffix])).toThrow(
+            `Option --${name} requires a value`,
+          );
+        }
+      }
+    },
+  );
+
+  it.each([
+    ["convert", "--session-key", "agent:main:main"],
+    ["convert", "--profile", "work"],
+    ["convert", "--migrate-copy"],
+    ["convert", "--keep-source-bundles"],
+    ["export", "--graph", "graph.json"],
+    ["export", "--bundle-root", "bundles"],
+  ])("rejects an ignored %s option %s", (...args) => {
+    expect(() => parseCliArgs(args)).toThrow(`Unknown option: ${args[1]}`);
+  });
+
+  it.each(["export", "convert"])("handles %s help before validating arguments", (command) => {
+    expect(parseCliArgs([command, "--output", "--help"]).command).toBe("help");
+  });
+
   it("converts a bundle graph through the installed command contract", async () => {
     const root = await mkdtemp(join(tmpdir(), "openclaw-atif-cli-"));
     await writeBundle({
@@ -125,6 +172,11 @@ describe("CLI", () => {
 
   it.each([
     [["unknown"], "Unknown command: unknown"],
+    [["export", "--output", "out"], "Select exactly one root with --session-key or --session-id"],
+    [
+      ["export", "--session-key", "key", "--session-id", "id", "--output", "out"],
+      "Select exactly one root with --session-key or --session-id",
+    ],
     [["convert", "--wat"], "Unknown option: --wat"],
     [["convert", "--output"], "Option --output requires a value"],
     [["convert", "--output", "a", "--output", "b"], "Option --output was supplied more than once"],
