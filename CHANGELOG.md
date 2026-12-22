@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+## 0.1.9 — 2026-12-22
+
+**Highlights:** `convert --session-key <key>` ignored the filter, exported the graph root and exited 0, so you could share a different session than you requested. It now rejects the option before writing output. CodeQL also fixes token redaction in debug artifacts.
+
+[npm 0.1.9](https://www.npmjs.com/package/@openclaw/openclaw-atif/v/0.1.9) · [tarball](https://registry.npmjs.org/@openclaw/openclaw-atif/-/openclaw-atif-0.1.9.tgz) · [integrity metadata](https://registry.npmjs.org/@openclaw%2Fopenclaw-atif/0.1.9) · [CI](https://github.com/openclaw/openclaw-atif/actions/workflows/ci.yml)
+
 - Reject whitespace-only CLI values and options for the wrong command before starting OpenClaw or writing output. A session filter passed to `convert` now fails instead of silently replaying the graph root.
-- Refresh typescript-eslint and eligible locked development tools within the seven-day cooldown.
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
+- Refresh typescript-eslint and eligible locked development tools within the seven-day cooldown.
+
+Use `export --session-key <key>` to select a session (#82). Thanks @vincentkoc for the CodeQL update (#81).
 
 ## 0.1.8 — 2026-12-21
 
