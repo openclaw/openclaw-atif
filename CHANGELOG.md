@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
+
 ## 0.1.8 — 2026-12-21
 
 **Highlights:** Exports now flag unresolved subagent links and load large session families faster. Development tools use Minimatch 11.0.13, which includes the cache security fix.
