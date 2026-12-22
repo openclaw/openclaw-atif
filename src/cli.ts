@@ -37,7 +37,7 @@ Shared options:
   --version                     Show the package version
 `;
 
-const VALUE_OPTIONS = new Set([
+const EXPORT_VALUES = new Set([
   "session-key",
   "session-id",
   "output",
@@ -50,18 +50,10 @@ const VALUE_OPTIONS = new Set([
   "timeout-ms",
   "legacy-state-dir",
   "migration-openclaw",
-  "graph",
-  "bundle-root",
 ]);
-const FLAG_OPTIONS = new Set([
-  "require-complete",
-  "force",
-  "json",
-  "migrate-copy",
-  "keep-source-bundles",
-  "help",
-  "version",
-]);
+const CONVERT_VALUES = new Set(["graph", "bundle-root", "output"]);
+const SHARED_FLAGS = new Set(["require-complete", "force", "json"]);
+const EXPORT_FLAGS = new Set([...SHARED_FLAGS, "migrate-copy", "keep-source-bundles"]);
 
 export function parseCliArgs(args: readonly string[]): ParsedArgs {
   if (args.includes("--help") || args.length === 0)
@@ -71,29 +63,34 @@ export function parseCliArgs(args: readonly string[]): ParsedArgs {
   const rawCommand = args[0];
   if (rawCommand !== "export" && rawCommand !== "convert")
     throw new Error(`Unknown command: ${rawCommand ?? ""}`);
+  const allowedFlags = rawCommand === "export" ? EXPORT_FLAGS : SHARED_FLAGS;
+  const allowedValues = rawCommand === "export" ? EXPORT_VALUES : CONVERT_VALUES;
   const values = new Map<string, string>();
   const flags = new Set<string>();
   for (let index = 1; index < args.length; index += 1) {
     const token = args[index];
     if (!token?.startsWith("--")) throw new Error(`Unexpected argument: ${token ?? ""}`);
     const name = token.slice(2);
-    if (FLAG_OPTIONS.has(name)) {
+    if (allowedFlags.has(name)) {
       flags.add(name);
       continue;
     }
-    if (!VALUE_OPTIONS.has(name)) throw new Error(`Unknown option: --${name}`);
+    if (!allowedValues.has(name)) throw new Error(`Unknown option: --${name}`);
     const value = args[index + 1];
-    if (!value || value.startsWith("--")) throw new Error(`Option --${name} requires a value`);
+    if (!value?.trim() || value.startsWith("--"))
+      throw new Error(`Option --${name} requires a value`);
     if (values.has(name)) throw new Error(`Option --${name} was supplied more than once`);
     values.set(name, value);
     index += 1;
   }
+  if (rawCommand === "export" && values.has("session-key") === values.has("session-id"))
+    throw new Error("Select exactly one root with --session-key or --session-id");
   return { command: rawCommand, values, flags };
 }
 
 function required(values: ReadonlyMap<string, string>, key: string): string {
   const value = values.get(key);
-  if (!value?.trim()) throw new Error(`--${key} is required`);
+  if (value === undefined) throw new Error(`--${key} is required`);
   return value;
 }
 

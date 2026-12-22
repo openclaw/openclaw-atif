@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject whitespace-only CLI values and options for the wrong command before starting OpenClaw or writing output. A session filter passed to `convert` now fails instead of silently replaying the graph root.
+- Refresh typescript-eslint and eligible locked development tools within the seven-day cooldown.
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
 
 ## 0.1.8 — 2026-12-21
