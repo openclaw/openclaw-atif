@@ -76,7 +76,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "slophammer-ts": "0.6.0",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"
   },
