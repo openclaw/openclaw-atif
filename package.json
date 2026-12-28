@@ -69,9 +69,9 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@eslint/js": "10.0.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/typescript-checker": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/typescript-checker": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
